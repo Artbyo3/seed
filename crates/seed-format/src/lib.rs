@@ -12,7 +12,11 @@ pub const SEED_FORMAT: &str = "seed/0";
 pub const CHECKPOINT_FORMAT: &str = "seedchk/0";
 pub const GEN_TWIN_ROOMS: &str = "gen/twin-rooms/0";
 pub const GEN_LEAF: &str = "gen/leaf/0";
-pub const GENERATORS: [&str; 2] = [GEN_TWIN_ROOMS, GEN_LEAF];
+pub const GEN_HALL: &str = "gen/hall/0";
+pub const GENERATORS: [&str; 3] = [GEN_TWIN_ROOMS, GEN_LEAF, GEN_HALL];
+
+/// `gen/hall/0` lays this many equal rooms in a row.
+pub const HALL_ROOMS: usize = 12;
 
 /// Leaf rooms from stem to tip: width and depth as thousandths of the room params.
 pub const LEAF_ROOMS: [(&str, i64, i64); 5] = [
@@ -143,6 +147,13 @@ impl Seed {
                     })
                     .collect()
             }
+            GEN_HALL => (0..HALL_ROOMS as i64)
+                .map(|i| CellSpan {
+                    x0: i * (w + t),
+                    x1: i * (w + t) + w,
+                    depth: d,
+                })
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -224,6 +235,12 @@ impl Seed {
             ),
         );
 
+        if self.generator == GEN_HALL {
+            check(
+                p.wall_grid[1] >= 2,
+                "gen/hall/0 needs at least 2 panel rows (its doorways are the bottom half)".into(),
+            );
+        }
         if self.generator == GEN_LEAF {
             check(
                 p.room_depth_mm >= 8_000 && p.room_height_mm >= 4_000 && p.wall_grid[1] >= 2,

@@ -1,14 +1,14 @@
 //! seed-gen: pure deterministic generators, `Seed -> Universe`.
 //!
-//! Generators are versioned like laws. `gen/twin-rooms/0` and `gen/leaf/0` must never change
-//! their output; a different layout is a new version.
+//! Generators are versioned like laws. `gen/twin-rooms/0`, `gen/leaf/0` and `gen/hall/0` must
+//! never change their output; a different layout is a new version.
 
 use seed_core::hash::canonical_bytes;
 use seed_core::{
     Aabb, BodyKind, Cell, CellId, MaterialId, PanelState, Prng, StaticBox, Universe, Vec3, Wall,
     WallId,
 };
-use seed_format::{CellSpan, Seed, SeedError, GEN_LEAF, GEN_TWIN_ROOMS};
+use seed_format::{CellSpan, Seed, SeedError, GEN_HALL, GEN_LEAF, GEN_TWIN_ROOMS};
 use std::collections::BTreeMap;
 
 /// A grown world: canonical state plus named spawn anchors.
@@ -23,6 +23,7 @@ pub fn grow(seed: &Seed) -> Result<Grown, SeedError> {
     let universe = match seed.generator.as_str() {
         GEN_TWIN_ROOMS => twin_rooms_v0(seed),
         GEN_LEAF => leaf_v0(seed),
+        GEN_HALL => hall_v0(seed),
         other => return Err(SeedError(vec![format!("no generator for \"{other}\"")])),
     };
     let anchors = seed
@@ -314,6 +315,105 @@ fn leaf_v0(seed: &Seed) -> Universe {
                 cols,
                 material,
                 panels,
+            },
+        );
+    }
+    u
+}
+
+/// The hall's walls repeat this cycle from west to east: a doorway to walk through, then wood
+/// and concrete that a sprinting body can break.
+const HALL_WALLS: [(MaterialId, Opening); 3] = [
+    (MaterialId::CONCRETE, Opening::Doorway),
+    (MaterialId::WOOD, Opening::None),
+    (MaterialId::CONCRETE, Opening::None),
+];
+
+/// Twelve equal rooms in a row: a long hall for many players and many Fabric nodes.
+fn hall_v0(seed: &Seed) -> Universe {
+    let p = &seed.params;
+    let (h, t) = (p.room_height_mm, p.wall_thickness_mm);
+    let spans = seed.cell_spans();
+    let planes: Vec<i64> = spans.windows(2).map(|s| s[0].x1 + t / 2).collect();
+    let seed_hash = seed.hash();
+    let mut u = Universe::new();
+
+    for (i, s) in spans.iter().enumerate() {
+        let id = CellId(i as u32);
+        let mut cell = Cell::new(id, &canonical_bytes(&(seed_hash, id)));
+        let hd = s.depth / 2;
+        let (first, last) = (i == 0, i + 1 == spans.len());
+        let sx0 = if first { s.x0 - SHELL_MM } else { s.x0 - t };
+        let sx1 = if last { s.x1 + SHELL_MM } else { s.x1 + t };
+        let z_out = hd + SHELL_MM;
+        cell.statics = vec![
+            slab([sx0, -SHELL_MM, -z_out], [sx1, 0, z_out], MaterialId::STONE),
+            slab(
+                [sx0, h, -z_out],
+                [sx1, h + SHELL_MM, z_out],
+                MaterialId::STONE,
+            ),
+            slab([sx0, 0, -z_out], [sx1, h, -hd], MaterialId::STONE),
+            slab([sx0, 0, hd], [sx1, h, z_out], MaterialId::STONE),
+        ];
+        if first {
+            cell.statics.push(slab(
+                [s.x0 - SHELL_MM, 0, -hd],
+                [s.x0, h, hd],
+                MaterialId::STONE,
+            ));
+        }
+        if last {
+            cell.statics.push(slab(
+                [s.x1, 0, -hd],
+                [s.x1 + SHELL_MM, h, hd],
+                MaterialId::STONE,
+            ));
+        }
+        // A clear lane down the middle, doorway to doorway.
+        furnish(
+            &mut cell,
+            seed,
+            *s,
+            &planes,
+            &|_, z| z.abs() < 1_300,
+            Furniture {
+                beams: p.beams_per_room,
+                crates: p.crates_per_room,
+                lying_beams: false,
+            },
+        );
+        u.cells.insert(id, cell);
+    }
+
+    let (cols, rows) = (p.wall_grid[0], p.wall_grid[1]);
+    for (w, &x_mm) in planes.iter().enumerate() {
+        let (material, opening) = HALL_WALLS[w % HALL_WALLS.len()];
+        let half = spans[w].depth / 2;
+        u.walls.insert(
+            WallId(w as u32),
+            Wall {
+                id: WallId(w as u32),
+                neg_cell: CellId(w as u32),
+                pos_cell: CellId(w as u32 + 1),
+                x_mm,
+                thickness_mm: t,
+                y0_mm: 0,
+                y1_mm: h,
+                z0_mm: -half,
+                z1_mm: half,
+                rows,
+                cols,
+                material,
+                panels: (0..rows as usize * cols as usize)
+                    .map(|k| {
+                        if panel_open(opening, rows, cols, k) {
+                            PanelState::Open
+                        } else {
+                            PanelState::Opaque
+                        }
+                    })
+                    .collect(),
             },
         );
     }

@@ -1,0 +1,25 @@
+{
+  "format": "seed/0",
+  "name": "The Long Hall",
+  "rng_seed": 20261201,
+  "laws": "laws/0",
+  "generator": "gen/hall/0",
+  "params": {
+    "room_width_mm": 8000,
+    "room_depth_mm": 8000,
+    "room_height_mm": 4000,
+    "wall_thickness_mm": 400,
+    "wall_grid": [4, 4],
+    "style_hint": "a long stone hall of twelve rooms; doorways, wooden walls and concrete walls in turn",
+    "beams_per_room": 1,
+    "crates_per_room": 3
+  },
+  "materials": ["concrete", "stone", "wood", "iron"],
+  "anchors": [
+    { "id": "hall_west", "cell": 0, "pos_mm": [2000, 1000, 0] },
+    { "id": "hall_middle", "cell": 6, "pos_mm": [54400, 1000, 0] },
+    { "id": "hall_east", "cell": 11, "pos_mm": [94400, 1000, 0] }
+  ],
+  "parent": null,
+  "checkpoint": null
+}
