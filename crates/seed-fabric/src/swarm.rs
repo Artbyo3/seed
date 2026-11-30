@@ -86,12 +86,23 @@ impl Host for Gateway {
     }
 
     fn tamper(&mut self, player: PlayerId) {
-        if let Some(node) = self
+        let node = self
             .mesh
             .cell_of(player)
-            .and_then(|c| self.mesh.sequencer(c))
-        {
-            self.mesh.set_fault(node, NodeFault::SignDishonestBlock);
+            .and_then(|c| self.mesh.sequencer(c));
+        match node {
+            Some(node) if can_lose_a_node(&self.mesh) => {
+                self.mesh.set_fault(node, NodeFault::SignDishonestBlock)
+            }
+            _ => {
+                if let Some(tx) = self.remotes.get(&player) {
+                    let _ = tx.send(ServerMsg::Rejected {
+                        tick: self.mesh.tick_count(),
+                        reason: "too few nodes left to eject another and keep full committees"
+                            .into(),
+                    });
+                }
+            }
         }
     }
 
@@ -335,7 +346,11 @@ impl Swarm {
                 (crash_at, NodeFault::CrashMidTick),
                 (dishonest_at, NodeFault::SignDishonestBlock),
             ] {
-                if at == next {
+                if at == next && !can_lose_a_node(&g.mesh) {
+                    lines.push(format!(
+                        "tick {next}: chaos skipped: too few nodes left to lose another"
+                    ));
+                } else if at == next {
                     let (cell, node) = busiest(&g.mesh);
                     g.mesh.set_fault(node, fault);
                     lines.push(format!(
@@ -520,6 +535,17 @@ impl Swarm {
 fn effort(dir: Vec2, milli: i64) -> Vec2 {
     let k = Fixed::from_milli(milli);
     Vec2::new(dir.x * k, dir.y * k)
+}
+
+/// Can the mesh lose one more node and still seat a full committee in every cell? Faults are
+/// only injected while it can: a cell left with no witness would commit a dishonest block.
+fn can_lose_a_node(mesh: &Mesh) -> bool {
+    let up = mesh
+        .node_ids()
+        .into_iter()
+        .filter(|&n| mesh.is_eligible(n))
+        .count();
+    up > crate::committee::COMMITTEE_SIZE
 }
 
 /// The cell with the most avatars and the node sequencing it.

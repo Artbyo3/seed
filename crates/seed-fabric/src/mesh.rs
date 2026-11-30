@@ -551,8 +551,10 @@ impl Mesh {
             );
             for n in &new {
                 let holder = self.nodes.get_mut(n).unwrap();
-                if !holder.replicas.contains_key(&cell) {
-                    holder.replicas.insert(cell, replica.clone());
+                if let std::collections::btree_map::Entry::Vacant(seat) =
+                    holder.replicas.entry(cell)
+                {
+                    seat.insert(replica.clone());
                     synced += 1;
                 }
             }

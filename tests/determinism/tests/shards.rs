@@ -15,7 +15,7 @@ fn intents(tick: u64, players: &[PlayerId]) -> BTreeMap<PlayerId, MotorIntent> {
         .iter()
         .enumerate()
         .map(|(i, &p)| {
-            let leg = (tick / (180 + 40 * i as u64)) % 2 == 0;
+            let leg = (tick / (180 + 40 * i as u64)).is_multiple_of(2);
             let x = if leg == (i % 2 == 0) {
                 Fixed::ONE
             } else {
@@ -24,7 +24,7 @@ fn intents(tick: u64, players: &[PlayerId]) -> BTreeMap<PlayerId, MotorIntent> {
             let z = Fixed::from_milli(((tick as i64 / 50 + i as i64) % 5 - 2) * 150);
             let intent = MotorIntent {
                 locomotion_dir: Vec2::new(x, z),
-                jump_effort: Fixed::from_milli(if tick % 97 == 0 { 1000 } else { 0 }),
+                jump_effort: Fixed::from_milli(if tick.is_multiple_of(97) { 1000 } else { 0 }),
                 right_hand_target: Vec3::from_mm(0, 300, 600),
                 ..Default::default()
             };
