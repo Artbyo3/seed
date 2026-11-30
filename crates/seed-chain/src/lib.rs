@@ -1,6 +1,7 @@
 //! seed-chain: motor frames, the tick transition, blocks, checkpoints and forensics.
 
 pub mod block;
+pub mod cell;
 pub mod forensics;
 pub mod motor;
 
@@ -10,7 +11,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use block::{
-    Block, Divergence, FraudProof, MotorRejection, Producer, Rejection, Sessions, Witness,
+    Block, Divergence, FraudProof, MotorRejection, Producer, Rejection, Session, Sessions, Witness,
+};
+pub use cell::{
+    node_id, rerun, CellBlock, CellFraudProof, CellRejection, CellRun, CellWitness, Crossing,
+    Mismatch,
 };
 pub use motor::{MotorFrame, MotorSigner, EPOCH_TICKS};
 
