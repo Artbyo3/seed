@@ -27,6 +27,28 @@ Read the full engineering specification before contributing or building:
 - [ ] **M5 / M6** — PC VR (OpenXR) & Meta Quest standalone
 - [x] **M7** — `seed-forge` offline AI seed recipe CLI (`cargo run -p seed-forge -- "a torchlit watchtower split by a cracked wall" --out seeds/forged.json`; needs `ANTHROPIC_API_KEY` or `ant auth login`)
 
+## The Leaf demo
+
+One command shows everything the kernel does today:
+
+```sh
+cargo leaf          # Fabric node + two players side by side (A in the stem, B in the heart)
+cargo leaf --solo   # one player on a local kernel
+```
+
+Leaf (`seeds/leaf_v0.json`, generator `gen/leaf/0`) is five rooms in a row, shaped like a leaf:
+stem, base, heart, upper, tip. Each wall shows a different law at work:
+
+| Wall | Material | What it shows |
+|---|---|---|
+| stem / base | concrete, open doorway | walk through and your body is handed to the next cell; see through the doorway |
+| base / heart | wood | walking into it stops you; a sprint (or the battering ram) breaks it, and only then can the players see each other |
+| heart / upper | concrete | breakable, but tougher |
+| upper / tip | stone, one window | beyond any muscle; you see into the sealed tip only along sightlines through the window |
+
+A checklist in the corner (`LEAF TOUR`) ticks itself off as you walk, shove, break walls, knock
+over the crate tower, peek into the tip, find the other player and try to cheat (F1-F4).
+
 ## Running it
 
 Requires the pinned Rust toolchain (`rust-toolchain.toml`, installed automatically by rustup).

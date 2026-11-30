@@ -4,6 +4,7 @@
 //! and head rotation run at the display rate, interpolating between the last two perceptions.
 
 use crate::link::Connection;
+use crate::tour::Tour;
 use crate::Options;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
@@ -38,6 +39,7 @@ struct Terminal {
     ticks: u64,
     done: bool,
     exit_in: u32,
+    tour: Option<Tour>,
 }
 
 #[derive(Resource, Default)]
@@ -76,13 +78,27 @@ const VARIANT_PROP: u8 = 1;
 const VARIANT_DEBRIS: u8 = 2;
 const VARIANT_AVATAR: u8 = 3;
 
+/// The window: titled, and placed on one half of the screen when `--side` is given so two
+/// players fit side by side.
+fn window(opts: &Options) -> Window {
+    let mut w = Window {
+        title: opts.title.clone(),
+        ..default()
+    };
+    if let Some(side) = opts.side.as_deref() {
+        let x = if side == "right" { 960 } else { 0 };
+        w.position = WindowPosition::At(IVec2::new(x, 40));
+        w.resolution = bevy::window::WindowResolution::new(950.0, 760.0);
+    }
+    w
+}
+
 pub fn run(conn: Connection, opts: Options) {
+    let networked = matches!(conn.link, crate::link::Link::Remote(_));
+    let tour = opts.tour.then(|| Tour::new(networked));
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "The Seed - link-start".into(),
-                ..default()
-            }),
+            primary_window: Some(window(&opts)),
             ..default()
         }))
         .insert_resource(Time::<FixedClock>::from_hz(60.0))
@@ -95,6 +111,7 @@ pub fn run(conn: Connection, opts: Options) {
             ticks: 0,
             done: false,
             exit_in: 45,
+            tour,
         })
         .init_resource::<Look>()
         .init_resource::<SceneSync>()
@@ -251,6 +268,15 @@ fn intent_from_input(
     }
 }
 
+/// +1 or -1: the x direction of the closest breakable wall this terminal can see.
+fn toward_nearest_wall(p: &Perception) -> f32 {
+    let nearest = p.walls.iter().min_by_key(|w| (w.plane_x() - p.eye.x).abs());
+    match nearest {
+        Some(w) if w.plane_x() < p.eye.x => -1.0,
+        _ => 1.0,
+    }
+}
+
 fn tick_kernel(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
@@ -260,11 +286,7 @@ fn tick_kernel(
     if term.done {
         return;
     }
-    // The dividing wall is the plane x = 0: +x from room A, -x from room B.
-    let toward_wall = match &term.cur {
-        Some(p) if p.eye.x.is_positive() => -1.0,
-        _ => 1.0,
-    };
+    let toward_wall = term.cur.as_ref().map_or(1.0, toward_nearest_wall);
     let intent = match term.opts.autopilot {
         // Stand still for a second, then sprint straight at the wall (unless holding).
         Some(_) if term.ticks < 60 || term.opts.hold => MotorIntent::default(),
@@ -278,11 +300,7 @@ fn tick_kernel(
         if term.cur.is_none() {
             // First perception: face the dividing wall. A sprinting autopilot looks off to the
             // side so the screenshot shows the room.
-            let face = if p.eye.x.is_positive() {
-                std::f32::consts::FRAC_PI_2
-            } else {
-                -std::f32::consts::FRAC_PI_2
-            };
+            let face = -toward_nearest_wall(&p) * std::f32::consts::FRAC_PI_2;
             let side = if term.opts.autopilot.is_some() && !term.opts.hold {
                 0.55
             } else {
@@ -292,6 +310,10 @@ fn tick_kernel(
                 yaw: face + side,
                 pitch: -0.15,
             };
+        }
+        let Terminal { tour, conn, .. } = &mut *term;
+        if let Some(tour) = tour {
+            tour.observe(&p, &conn.notices);
         }
         term.prev = term.cur.take();
         term.cur = Some(p);
@@ -504,6 +526,9 @@ fn update_hud(term: Res<Terminal>, mut hud: Query<&mut Text, With<Hud>>) {
         p.emissions.len(),
         notices.join("\n")
     );
+    if let Some(tour) = &term.tour {
+        text.0 = format!("{}\n{}", tour.render(), text.0);
+    }
 }
 
 fn autopilot_finish(

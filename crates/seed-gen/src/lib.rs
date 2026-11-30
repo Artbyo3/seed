@@ -158,7 +158,7 @@ fn panel_open(opening: Opening, rows: u16, cols: u16, i: usize) -> bool {
     match opening {
         Opening::None => false,
         Opening::Doorway => {
-            let middle = if cols >= 4 && cols % 2 == 0 {
+            let middle = if cols >= 4 && cols.is_multiple_of(2) {
                 [cols / 2 - 1, cols / 2]
             } else {
                 [cols / 2, cols / 2]
