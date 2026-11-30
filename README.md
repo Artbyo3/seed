@@ -27,6 +27,28 @@ Read the full engineering specification before contributing or building:
 - [ ] **M5** — PC VR Nerve Terminal (OpenXR, Quest Link via SteamVR): code complete and compiling; awaiting the on-headset checklist below
 - [ ] **M6** — Meta Quest standalone
 - [x] **M7** — `seed-forge` offline AI seed recipe CLI (`cargo run -p seed-forge -- "a torchlit watchtower split by a cracked wall" --out seeds/forged.json`; needs `ANTHROPIC_API_KEY` or `ant auth login`)
+- [x] **M8** — Multi-node Fabric: 3-node committees per cell, cross-node portal handoffs, failover, fraud-proof ejection, epoch rotation, and the 30-bot swarm (`cargo swarm`)
+
+## The swarm
+
+```sh
+cargo swarm              # 8 Fabric nodes + 30 bots in the twelve-room hall, you in a desktop window
+cargo swarm --vr         # the same, you in the headset (rebuilds with the vr feature)
+cargo swarm --headless   # bots only for 60 s, then the tick-time report
+```
+
+Every cell of `seeds/hall_v0.json` is kept by a committee of three nodes: one sequences, two
+re-run every block it signs. Bots are ordinary players with their own keys and perceptions; they
+sprint into walls, roam and shove crates, so bodies keep crossing between cells held by different
+nodes. At 20 s the sequencer of the busiest cell crashes mid-tick and a witness takes over; at 40 s
+another node signs dishonest blocks, a witness proves it, and the node is ejected (your terminal
+shows the fraud notice). Committees re-rank every 10 s. Every 5 s the console prints Fabric tick
+p50 / p95 / max against the 16.7 ms budget of a 60 Hz tick. Options: `--nodes`, `--bots`,
+`--seconds`, `--seed`, `--listen 0.0.0.0:4433` (let terminals on other machines join with
+`link-start --connect`), `--no-chaos`.
+
+The nodes are independent (own ML-DSA keys, own replicas, signed blocks) but share one process;
+peering them over QUIC is next.
 
 ## The Leaf demo
 

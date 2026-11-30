@@ -4,3 +4,7 @@ leaf = "run --release -p link-start -- --leaf"
 # Leaf in a PC VR headset (Quest Link / SteamVR OpenXR): `cargo leaf-vr` puts Player A in the
 # headset and Player B in a desktop window; `cargo leaf-vr --solo` is VR on a local kernel.
 leaf-vr = "run --release -p link-start --features vr -- --leaf --vr"
+# The swarm: 8 Fabric nodes and 30 bots in the twelve-room hall, with you in a desktop window.
+# `cargo swarm --vr` puts you in the headset (rebuilding with the vr feature); `cargo swarm
+# --headless` runs the bots alone for 60 s and prints tick times.
+swarm = "run --release -p link-start -- --swarm"

@@ -2,13 +2,16 @@
 //!
 //! Usage:
 //!   link-start --leaf [--solo] [--vr]           the Leaf demo (also: `cargo leaf`, `cargo leaf-vr`)
+//!   link-start --swarm [--vr | --headless] [--nodes 8] [--bots 30] [--seconds S] [--seed PATH]
+//!              [--listen ADDR] [--no-chaos]     a Fabric mesh full of bots (also: `cargo swarm`)
 //!   link-start [--seed seeds/twin_rooms_v0.json] [--record session.motorlog]
 //!              [--autopilot TICKS --screenshot out.png] [--tour]        (local kernel)
 //!   link-start --connect 127.0.0.1:4433 [--anchor room_b_spawn] [--autopilot TICKS [--hold]]
 //!              [--tour] [--side left|right] [--title TEXT]               (Fabric over PQ-QUIC)
 //!   link-start --replay session.motorlog        (headless: prints the replayed state root)
 //!
-//!   --vr renders in a PC VR headset through OpenXR (build with `--features vr`).
+//!   --vr renders in a PC VR headset through OpenXR. A build without the `vr` feature that cargo
+//!   started rebuilds itself with it.
 
 mod link;
 mod shell;
@@ -21,6 +24,7 @@ mod vr_input;
 use std::path::PathBuf;
 
 const LEAF_JSON: &str = include_str!("../../../seeds/leaf_v0.json");
+const HALL_JSON: &str = include_str!("../../../seeds/hall_v0.json");
 
 pub struct Options {
     pub record: PathBuf,
@@ -52,6 +56,9 @@ fn fresh_keypair() -> seed_crypto::Keypair {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let flag = |f: &str| args.iter().any(|a| a == f);
+    if flag("--vr") && cfg!(not(feature = "vr")) {
+        std::process::exit(relaunch_with_vr());
+    }
     if let Some(path) = arg_value(&args, "--replay") {
         std::process::exit(match replay(&path) {
             Ok(()) => 0,
@@ -63,6 +70,10 @@ fn main() {
     }
     if flag("--leaf") {
         leaf(flag("--solo"), flag("--vr"));
+        return;
+    }
+    if flag("--swarm") {
+        swarm(&args, flag("--vr"), flag("--headless"));
         return;
     }
     let opts = Options {
@@ -98,11 +109,37 @@ fn run_terminal(conn: link::Connection, opts: Options, vr: bool) {
     if vr {
         return vr::run(conn, opts);
     }
-    if vr {
-        eprintln!("this link-start was built without VR support: use `cargo leaf-vr`, or build with `--features vr`");
-        std::process::exit(2);
-    }
+    assert!(!vr, "main relaunches a VR request in a build with VR");
     shell::run(conn, opts);
+}
+
+/// `--vr` on a build without the `vr` feature: if cargo started us, run the same command again
+/// through cargo with the feature on, so `cargo swarm --vr` just works. Returns the exit code.
+fn relaunch_with_vr() -> i32 {
+    let Some(cargo) = std::env::var_os("CARGO") else {
+        eprintln!("this link-start was built without VR support: build it with `--features vr`");
+        return 2;
+    };
+    eprintln!("this link-start was built without VR support; rebuilding with `--features vr`...");
+    let status = std::process::Command::new(cargo)
+        .args([
+            "run",
+            "--release",
+            "-p",
+            "link-start",
+            "--features",
+            "vr",
+            "--",
+        ])
+        .args(std::env::args().skip(1))
+        .status();
+    match status {
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => {
+            eprintln!("could not run cargo: {e}");
+            2
+        }
+    }
 }
 
 fn local(seed_json: &str) -> link::Link {
@@ -174,6 +211,121 @@ fn leaf(solo: bool, vr: bool) {
     );
     let _ = player_b.kill();
     let _ = player_b.wait();
+    drop(runtime);
+}
+
+/// The swarm: a mesh of Fabric nodes keeping the twelve-room hall, bot players roaming, shoving
+/// and smashing walls, and you joining live in a window or the headset. `--headless` runs the
+/// bots alone. Prints each failover, fraud proof and committee rotation as it happens, and the
+/// tick times every five seconds.
+fn swarm(args: &[String], vr: bool, headless: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    let flag = |f: &str| args.iter().any(|a| a == f);
+    let num = |name: &str, default: u64| {
+        arg_value(args, name).map_or(default, |v| {
+            v.parse()
+                .unwrap_or_else(|_| panic!("{name} takes a number"))
+        })
+    };
+    let seed_json = match arg_value(args, "--seed") {
+        Some(path) => {
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path}: {e}"))
+        }
+        None => HALL_JSON.into(),
+    };
+    let mut key_seed = [0u8; 32];
+    getrandom::fill(&mut key_seed).expect("OS randomness for the node keys");
+    let chaos = !flag("--no-chaos");
+    let config = seed_fabric::SwarmConfig {
+        seed_json,
+        nodes: num("--nodes", 8) as usize,
+        bots: num("--bots", 30) as usize,
+        epoch_ticks: 600,
+        key_seed,
+        chaos: chaos.then_some((20 * 60, 40 * 60)),
+    };
+    let nodes = config.nodes;
+    let mut swarm =
+        seed_fabric::Swarm::new(config).unwrap_or_else(|e| panic!("starting the swarm: {e}"));
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let listen: std::net::SocketAddr = arg_value(args, "--listen")
+        .unwrap_or("127.0.0.1:0".into())
+        .parse()
+        .expect("--listen takes host:port");
+    let addr = {
+        let _inside = runtime.enter();
+        swarm
+            .listen(listen)
+            .unwrap_or_else(|e| panic!("listening on {listen}: {e}"))
+    };
+    println!(
+        "Swarm: {nodes} Fabric nodes, {} bots. Terminals join at {addr} (QUIC, X25519MLKEM768 only):",
+        swarm.bots()
+    );
+    println!("  cargo run --release -p link-start -- --connect {addr} --anchor hall_east");
+    if chaos {
+        println!(
+            "Chaos: at 20 s a sequencer crashes mid-tick; at 40 s another signs dishonest blocks."
+        );
+    }
+
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let seconds = num("--seconds", if headless { 60 } else { 0 });
+    let stopped = stop.clone();
+    let world = std::thread::spawn(move || {
+        let mut shown = Instant::now();
+        swarm.run(60, |s, lines| {
+            for line in lines {
+                println!("{line}");
+            }
+            if shown.elapsed() >= Duration::from_secs(5) {
+                shown = Instant::now();
+                println!("{}", s.census());
+                println!("  {}", s.stats.activity());
+                println!("  {}", s.stats.timing());
+            }
+            let tick = s.with_mesh(|m| m.tick_count());
+            !stopped.load(Ordering::Relaxed) && (seconds == 0 || tick < seconds * 60)
+        });
+        swarm
+    });
+
+    if !headless {
+        let mut at = addr;
+        if at.ip().is_unspecified() {
+            at.set_ip([127, 0, 0, 1].into());
+        }
+        let opts = Options {
+            record: "session.motorlog".into(),
+            autopilot: None,
+            screenshot: None,
+            hold: false,
+            tour: false,
+            side: None,
+            title: "The Seed - Swarm".into(),
+        };
+        run_terminal(
+            link::Connection::new(remote(at, Some("hall_middle".into()))),
+            opts,
+            vr,
+        );
+        stop.store(true, Ordering::Relaxed);
+    }
+    let swarm = world.join().expect("the swarm thread");
+    let p95 = seed_fabric::SwarmStats::quantile(&swarm.stats.fabric, 0.95);
+    println!("Swarm finished. {}", swarm.census());
+    println!("  {}", swarm.stats.activity());
+    println!("  {}", swarm.stats.timing());
+    println!(
+        "  p95 Fabric tick is {} the 60 Hz budget",
+        if p95 < seed_fabric::swarm::TICK_BUDGET {
+            "within"
+        } else {
+            "OVER"
+        }
+    );
     drop(runtime);
 }
 

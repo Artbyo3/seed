@@ -41,8 +41,8 @@ const FRAME_BUDGET_BYTES: usize = 40_000;
 pub enum NodeFault {
     /// Crash during the next tick it sequences, after moving bodies and before signing.
     CrashMidTick,
-    /// Sign a dishonest block for the next cell it sequences: the root of a state in which the
-    /// cell's first body floats a meter higher.
+    /// On the next tick it sequences, sign dishonest blocks: each claims the root of a state in
+    /// which the cell's first body floats a meter higher.
     SignDishonestBlock,
 }
 

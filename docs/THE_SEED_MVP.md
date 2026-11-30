@@ -65,7 +65,7 @@ Every design decision must derive from these three laws. Never bolt on an ad-hoc
 - **Rule-breaking cheats** (flying, noclip, speedhacks, teleporting, item duping, fake damage): **impossible by design** via Law 1 + deterministic witness verification.
 - **Client-side wallhacks behind solid boundaries:** **impossible in client RAM** via Laws 2 & 3. At the Fabric layer, v0.x relies on **neutral / anonymized rotating witnesses** (who are not playing inside the cell they simulate), behind a swappable `VisibilityLayer` trait so future fast ZK / commit-reveal proofs can drop in without rewriting the kernel.
 - **Physically legal synthetic inputs (external aimbots / macros):** outside pure physics; addressed post-MVP via behavioral / motion-fingerprint layers.
-- **Sequencer/host packet censorship:** MVP v0.1 uses a single neutral Fabric node per test cell; multi-witness VRF committees and peer-gossip intent receipts are stubbed via traits for post-MVP.
+- **Sequencer/host packet censorship:** since M8 each cell is kept by a 3-node committee (one sequencer, two witnesses that re-run every block) ranked per epoch by a hash of `(seed, epoch, cell, node)`. VRF-anonymized selection and censorship proofs from peer-gossip intent receipts remain `// FUTURE:` comments on the `WitnessCommittee` and `SequencerPolicy` traits.
 - **Cosmetic modding of already-visible data:** once light reaches a player's eyes, a modified open-source renderer can style those visible pixels differently; true hiding only comes from never sending occluded data in the first place.
 
 ---
@@ -95,8 +95,8 @@ Goal: Deliver the **60-second magic moment** on Desktop before fighting VR/Andro
 
 ### Out of Scope (Stub Traits Only — Do NOT Implement Yet)
 - Zero-knowledge / MPC / FHE visibility (`// FUTURE: VisibilityLayer`).
-- Global VRF blind-witness committee rotation & economic slashing (`// FUTURE: WitnessCommittee`).
-- Host/sequencer censorship proofs & rotation (`// FUTURE: SequencerPolicy`).
+- VRF-anonymized ("blind") witness selection & economic slashing (`// FUTURE:` on `WitnessCommittee`; the committees themselves ship in M8).
+- Host/sequencer censorship proofs (`// FUTURE:` on `SequencerPolicy`).
 - Deterministic fuel-metered integer WASM creator laws (`// FUTURE: LawModule`).
 - Sovereign cross-world federation ("Seed Nexus"), avatar restyling, voice chat, NAT traversal, Apple Vision Pro, motion-fingerprint identity, shadow universes.
 
@@ -308,6 +308,14 @@ Build strictly in order. Do not start the next milestone until the current accep
 - Capacity-scaled witness role (mobile device verifies/witnesses lightweight load without thermal throttling).
 - **Accept:** A Quest player (aarch64) and a PC player (x86_64) share `twin_rooms_v0.json`; witness `cell_state_root` hashes match identically across architectures.
 
+### M8 — Multi-Node Fabric & Swarm Stress Test
+- **Shards (`seed-core`):** `Universe::step` is two phases, `step_contacts` then `settle`, and a `Universe` may hold one cell plus its bounding walls (`Universe::shard`). Neighbouring shards trade only panel hits on shared walls and portal transfers; `state_root_of` composes per-cell roots into the world root. laws/0 math and golden roots are unchanged.
+- **Per-cell chains (`seed-chain`):** a `CellBlock` records the sequencer's input, the neighbours' hits and the arrivals it took in, so a `CellWitness` holding only that cell re-runs it alone. A wrong hit list, crossing or root is a `CellFraudProof` anyone with the prior cell state verifies. Avatars cross with their motor session.
+- **Committees (`seed-fabric`):** `WitnessCommittee` (`RankedCommittees`) seats 3 nodes per cell per epoch; `SequencerPolicy` (`FirstLive`) lets the best-ranked live member sequence. Terminals never simulate any cell. A tick commits only when every block is witnessed: a sequencer that crashes mid-tick or is proven dishonest leaves every committee, the next-ranked witness takes over from its identical replica, a fresh node syncs in, and the tick re-runs. Committees re-rank at every epoch checkpoint (600 ticks).
+- **Swarm:** `cargo swarm` runs 8 nodes and 30 bot players in `seeds/hall_v0.json` (`gen/hall/0`, twelve rooms) with a live desktop terminal; `cargo swarm --vr` puts you in the headset; `cargo swarm --headless` reports tick times.
+- **Honest boundary:** the nodes are independent (own keys, own replicas, signed messages only) but run in one process; the per-tick exchange between them is in memory. Node-to-node QUIC peering, VRF seat proofs and censorship proofs are next.
+- **Accept:** `m6_mesh` stays bit-identical to one universe stepped with the same inputs through cross-node handoffs, a mid-tick crash, a fraud ejection and two rotations; `m6_swarm` runs 30 bots and a live PQ-QUIC human on 8 nodes with p95 Fabric tick under 16.6 ms in release.
+
 ---
 
 ## 9. Rules for AI Coding Agents
@@ -318,7 +326,7 @@ Build strictly in order. Do not start the next milestone until the current accep
 4. **Pure sim loop, dumb Bevy shell.** Never move simulation state into Bevy ECS systems.
 5. **Tests before features.** Every milestone ships with automated acceptance tests matching Section 8.
 6. **Immutability of versioned laws/generators.** Once `laws/0` or `gen/.../0` is committed and tested, breaking changes require a new version ID.
-7. **Stub future layers cleanly.** Leave trait definitions with `// FUTURE:` comments for out-of-scope features (`VisibilityLayer`, `WitnessCommittee`, `LawModule`, `SequencerPolicy`) — never implement them prematurely.
+7. **Stub future layers cleanly.** Leave trait definitions with `// FUTURE:` comments for out-of-scope features (`VisibilityLayer`, `LawModule`, and the VRF and censorship-proof parts of `WitnessCommittee` / `SequencerPolicy`) — never implement them prematurely.
 8. **Stop and ask if a practical constraint conflicts with any of the Three Unified Laws** — never silently compromise a law.
 
 ---
