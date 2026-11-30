@@ -99,6 +99,21 @@ impl MotorSigner {
         }
     }
 
+    /// A signed frame that extends the chain but is not recorded as sent: the chain continues
+    /// from the previous frame. Used by debug cheat buttons to put a tampered frame on the wire.
+    pub fn forge(&self, tick: u64, intent: MotorIntent) -> MotorFrame {
+        let mut f = MotorFrame {
+            tick,
+            session_nonce: self.session_nonce,
+            player: self.player(),
+            prev_frame_hash: self.last_hash,
+            intent,
+            epoch_signature: None,
+        };
+        f.epoch_signature = Some(self.keypair.sign(MOTOR_DOMAIN, &f.hash().0));
+        f
+    }
+
     pub fn frame(&mut self, tick: u64, intent: MotorIntent) -> MotorFrame {
         let mut f = MotorFrame {
             tick,

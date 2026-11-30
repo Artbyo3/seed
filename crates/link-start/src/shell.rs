@@ -3,7 +3,7 @@
 //! No simulation state lives in the ECS. The kernel steps at 60 Hz in `FixedUpdate`; rendering
 //! and head rotation run at the display rate, interpolating between the last two perceptions.
 
-use crate::link::LocalLink;
+use crate::link::Connection;
 use crate::Options;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
@@ -11,6 +11,7 @@ use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::time::Fixed as FixedClock;
 use bevy::window::{CursorGrabMode, PrimaryWindow};
 use seed_core::{EntityId, Fixed as Fx, MotorIntent, PanelState, Perception, Shape};
+use seed_fabric::Cheat;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Cosmetic conversion. Floats exist only here, never on the way back into the kernel except
@@ -29,7 +30,7 @@ fn fx(x: f32) -> Fx {
 
 #[derive(Resource)]
 struct Terminal {
-    link: LocalLink,
+    conn: Connection,
     opts: Options,
     prev: Option<Perception>,
     cur: Option<Perception>,
@@ -37,24 +38,6 @@ struct Terminal {
     ticks: u64,
     done: bool,
     exit_in: u32,
-    status: String,
-}
-
-impl Terminal {
-    fn save_log(&mut self) {
-        let bytes = self.link.log().to_bytes();
-        self.status = match std::fs::write(&self.opts.record, &bytes) {
-            Ok(()) => format!(
-                "saved {} ({} ticks, {} bytes). live state_root {}",
-                self.opts.record.display(),
-                self.link.log().inputs.len(),
-                bytes.len(),
-                self.link.state_root()
-            ),
-            Err(e) => format!("could not save {}: {e}", self.opts.record.display()),
-        };
-        println!("{}", self.status);
-    }
 }
 
 #[derive(Resource, Default)]
@@ -93,9 +76,7 @@ const VARIANT_PROP: u8 = 1;
 const VARIANT_DEBRIS: u8 = 2;
 const VARIANT_AVATAR: u8 = 3;
 
-pub fn run(link: LocalLink, opts: Options) {
-    // Autopilot sprints along +x; its camera looks off to the side to show the room.
-    let yaw = -std::f32::consts::FRAC_PI_2 + if opts.autopilot.is_some() { 0.55 } else { 0.0 };
+pub fn run(conn: Connection, opts: Options) {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -106,7 +87,7 @@ pub fn run(link: LocalLink, opts: Options) {
         }))
         .insert_resource(Time::<FixedClock>::from_hz(60.0))
         .insert_resource(Terminal {
-            link,
+            conn,
             opts,
             prev: None,
             cur: None,
@@ -114,10 +95,8 @@ pub fn run(link: LocalLink, opts: Options) {
             ticks: 0,
             done: false,
             exit_in: 45,
-            status: String::new(),
         })
-        // Start facing +x, toward the dividing wall.
-        .insert_resource(Look { yaw, pitch: -0.15 })
+        .init_resource::<Look>()
         .init_resource::<SceneSync>()
         .insert_resource(AmbientLight {
             color: Color::srgb(1.0, 0.9, 0.75),
@@ -132,7 +111,7 @@ pub fn run(link: LocalLink, opts: Options) {
             (
                 capture_cursor,
                 mouse_look,
-                save_on_key,
+                debug_keys,
                 sync_scene,
                 interpolate,
                 place_camera,
@@ -275,29 +254,54 @@ fn intent_from_input(
 fn tick_kernel(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
-    look: Res<Look>,
+    mut look: ResMut<Look>,
     mut term: ResMut<Terminal>,
 ) {
     if term.done {
         return;
     }
+    // The dividing wall is the plane x = 0: +x from room A, -x from room B.
+    let toward_wall = match &term.cur {
+        Some(p) if p.eye.x.is_positive() => -1.0,
+        _ => 1.0,
+    };
     let intent = match term.opts.autopilot {
-        // Stand still for a second, then sprint straight at the wall.
-        Some(_) if term.ticks < 60 => MotorIntent::default(),
+        // Stand still for a second, then sprint straight at the wall (unless holding).
+        Some(_) if term.ticks < 60 || term.opts.hold => MotorIntent::default(),
         Some(_) => MotorIntent {
-            locomotion_dir: seed_core::Vec2::new(Fx::ONE, Fx::ZERO),
+            locomotion_dir: seed_core::Vec2::new(fx(toward_wall), Fx::ZERO),
             ..default()
         },
         None => intent_from_input(&keys, &buttons, &look),
     };
-    let p = term.link.tick(intent);
-    term.prev = term.cur.take();
-    term.cur = p;
-    term.fresh = true;
+    if let Some(p) = term.conn.tick(intent) {
+        if term.cur.is_none() {
+            // First perception: face the dividing wall. A sprinting autopilot looks off to the
+            // side so the screenshot shows the room.
+            let face = if p.eye.x.is_positive() {
+                std::f32::consts::FRAC_PI_2
+            } else {
+                -std::f32::consts::FRAC_PI_2
+            };
+            let side = if term.opts.autopilot.is_some() && !term.opts.hold {
+                0.55
+            } else {
+                0.0
+            };
+            *look = Look {
+                yaw: face + side,
+                pitch: -0.15,
+            };
+        }
+        term.prev = term.cur.take();
+        term.cur = Some(p);
+        term.fresh = true;
+    }
     term.ticks += 1;
     if term.opts.autopilot.is_some_and(|n| term.ticks >= n) {
         term.done = true;
-        term.save_log();
+        let path = term.opts.record.clone();
+        term.conn.save_log(&path);
     }
 }
 
@@ -332,9 +336,21 @@ fn mouse_look(
     look.pitch = (look.pitch - motion.delta.y * 0.0025).clamp(-1.5, 1.5);
 }
 
-fn save_on_key(keys: Res<ButtonInput<KeyCode>>, mut term: ResMut<Terminal>) {
+/// F1-F4: the "Try to Cheat" buttons. F5: save the motor log.
+fn debug_keys(keys: Res<ButtonInput<KeyCode>>, mut term: ResMut<Terminal>) {
+    for (key, cheat) in [
+        (KeyCode::F1, Cheat::OverLimitForce),
+        (KeyCode::F2, Cheat::BadSignature),
+        (KeyCode::F3, Cheat::ReplayFrame),
+        (KeyCode::F4, Cheat::TamperFabric),
+    ] {
+        if keys.just_pressed(key) {
+            term.conn.cheat(cheat);
+        }
+    }
     if keys.just_pressed(KeyCode::F5) {
-        term.save_log();
+        let path = term.opts.record.clone();
+        term.conn.save_log(&path);
     }
 }
 
@@ -471,19 +487,22 @@ fn update_hud(term: Res<Terminal>, mut hud: Query<&mut Text, With<Hud>>) {
     let Some(p) = &term.cur else { return };
     let open: usize = p.walls.iter().map(|w| w.open_rects().count()).sum();
     let others = p.bodies.iter().filter(|b| b.cell != p.cell).count();
+    let notices: Vec<&str> = term.conn.notices.iter().map(String::as_str).collect();
     text.0 = format!(
-        "THE SEED  link-start (local kernel)\n\
+        "THE SEED  link-start ({})\n\
          tick {}   cell {}   state_root {}\n\
          bodies in view {}   from other cells {}   open portals {}   emissions {}\n\
-         WASD walk  Shift sprint  Space jump  LMB shove  RMB grip  F5 save log  click: capture mouse  Esc: release\n{}",
+         WASD walk  Shift sprint  Space jump  LMB shove  RMB grip  click: capture mouse  Esc: release\n\
+         Try to Cheat: F1 over-limit force  F2 forged signature  F3 replay frame  F4 tamper Fabric  |  F5 save log\n\n{}",
+        term.conn.mode(),
         p.tick,
         p.cell.0,
-        term.link.state_root().short(),
+        term.conn.state_root().short(),
         p.bodies.len().saturating_sub(1),
         others,
         open,
         p.emissions.len(),
-        term.status
+        notices.join("\n")
     );
 }
 

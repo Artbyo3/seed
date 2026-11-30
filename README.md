@@ -23,6 +23,49 @@ Read the full engineering specification before contributing or building:
 - [x] **M1** — Float-free Seed v0, Laws v0 & twin-room cell generator
 - [x] **M2** — Desktop Nerve Terminal & muscle-force fracture
 - [x] **M3** — Per-cell event chain, checkpoints & Merkle desync forensics
-- [ ] **M4** — The Nerve Boundary proof (2 players + neutral Fabric witness)
+- [x] **M4** — The Nerve Boundary proof (2 players + neutral Fabric witness)
 - [ ] **M5 / M6** — PC VR (OpenXR) & Meta Quest standalone
 - [ ] **M7** — `seed-forge` offline AI seed recipe CLI
+
+## Running it
+
+Requires the pinned Rust toolchain (`rust-toolchain.toml`, installed automatically by rustup).
+
+```sh
+# Single player, local kernel. Sprint (Shift+W) into the concrete wall to break it.
+cargo run --release -p link-start
+
+# The Nerve Boundary demo: one neutral Fabric node, two terminals.
+cargo run --release -p seed-fabric -- --listen 127.0.0.1:4433
+cargo run --release -p link-start -- --connect 127.0.0.1:4433 --anchor room_a_spawn
+cargo run --release -p link-start -- --connect 127.0.0.1:4433 --anchor room_b_spawn
+```
+
+Terminal controls: WASD walk, Shift sprint, Space jump, LMB shove, RMB grip, mouse look (click to
+capture, Esc to release). Try to Cheat: F1 over-limit force, F2 forged signature, F3 replayed frame,
+F4 ask the Fabric to sign a dishonest block. F5 saves the local motor log.
+
+```sh
+# Replay a recorded local session headlessly; prints the same state root the live session showed.
+cargo run --release -p link-start -- --replay session.motorlog
+
+# Acceptance suites (headless, no GPU).
+cargo test --workspace --exclude link-start
+
+# Cross-architecture determinism check (Linux/WSL; runs the aarch64 build under QEMU user-mode).
+scripts/cross-arch-check.sh
+```
+
+## Workspace
+
+| Crate | Role |
+|---|---|
+| `seed-core` | Fixed-point math, BLAKE3 PRNG, laws/0 physics, fracture, portals, muscle law, perception |
+| `seed-format` | `seed/0` recipe parser/validator, `seedchk/0` checkpoints |
+| `seed-gen` | `gen/twin-rooms/0` generator |
+| `seed-crypto` | Versioned ML-DSA-65 keys and signatures, self-sovereign `PlayerId` |
+| `seed-chain` | Motor frame chains, tick transition, signed blocks, witness, fraud proofs, forensics |
+| `seed-fabric` | Neutral Fabric node and terminal client over PQ-hybrid QUIC |
+| `link-start` | Nerve Terminal: Bevy as a thin renderer and input shell |
+| `seed-forge` | Offline seed recipe CLI |
+| `tests/determinism` | Golden state roots compared across platforms |

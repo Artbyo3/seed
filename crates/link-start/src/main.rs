@@ -2,7 +2,9 @@
 //!
 //! Usage:
 //!   link-start [--seed seeds/twin_rooms_v0.json] [--record session.motorlog]
-//!              [--autopilot TICKS --screenshot out.png]
+//!              [--autopilot TICKS --screenshot out.png]        (local kernel)
+//!   link-start --connect 127.0.0.1:4433 [--anchor room_b_spawn] [--autopilot TICKS [--hold]]
+//!                                                                  (Fabric over PQ-QUIC)
 //!   link-start --replay session.motorlog        (headless: prints the replayed state root)
 
 mod link;
@@ -16,6 +18,10 @@ pub struct Options {
     /// Drive a scripted sprint at the wall for this many ticks, then save and exit.
     pub autopilot: Option<u64>,
     pub screenshot: Option<PathBuf>,
+    pub connect: Option<std::net::SocketAddr>,
+    /// With --autopilot: stand still and watch instead of sprinting.
+    pub hold: bool,
+    pub anchor: Option<String>,
 }
 
 fn arg_value(args: &[String], flag: &str) -> Option<String> {
@@ -46,14 +52,28 @@ fn main() {
         autopilot: arg_value(&args, "--autopilot")
             .map(|t| t.parse().expect("--autopilot takes a tick count")),
         screenshot: arg_value(&args, "--screenshot").map(Into::into),
+        connect: arg_value(&args, "--connect")
+            .map(|a| a.parse().expect("--connect takes host:port")),
+        anchor: arg_value(&args, "--anchor"),
+        hold: args.iter().any(|a| a == "--hold"),
     };
-    let seed_json = std::fs::read_to_string(&opts.seed_path)
-        .unwrap_or_else(|e| panic!("reading {}: {e}", opts.seed_path.display()));
     let mut key_seed = [0u8; 32];
     getrandom::fill(&mut key_seed).expect("OS randomness for a fresh identity");
-    let link = link::LocalLink::new(&seed_json, seed_crypto::Keypair::from_seed(&key_seed))
-        .unwrap_or_else(|e| panic!("{e}"));
-    shell::run(link, opts);
+    let keypair = seed_crypto::Keypair::from_seed(&key_seed);
+    let link = match opts.connect {
+        Some(addr) => link::Link::Remote(
+            link::RemoteLink::connect(addr, keypair, opts.anchor.clone())
+                .unwrap_or_else(|e| panic!("connecting to {addr}: {e}")),
+        ),
+        None => {
+            let seed_json = std::fs::read_to_string(&opts.seed_path)
+                .unwrap_or_else(|e| panic!("reading {}: {e}", opts.seed_path.display()));
+            link::Link::Local(Box::new(
+                link::LocalLink::new(&seed_json, keypair).unwrap_or_else(|e| panic!("{e}")),
+            ))
+        }
+    };
+    shell::run(link::Connection::new(link), opts);
 }
 
 fn replay(path: &str) -> Result<(), String> {

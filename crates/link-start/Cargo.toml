@@ -13,3 +13,5 @@ seed-format.workspace = true
 seed-gen.workspace = true
 bevy = "0.16"
 getrandom = "0.3"
+seed-fabric.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread"] }

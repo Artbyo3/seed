@@ -184,11 +184,14 @@ impl Sessions {
         Ok(())
     }
 
-    fn accept(&mut self, f: &MotorFrame) {
+    /// Check one frame and, if valid, advance the player's session past it.
+    pub fn admit(&mut self, f: &MotorFrame) -> Result<(), MotorRejection> {
+        self.check(f)?;
         let s = self.0.get_mut(&f.player).expect("checked");
         s.last_frame_hash = f.hash();
         s.last_tick = f.tick;
         s.anchored |= f.epoch_signature.is_some();
+        Ok(())
     }
 
     /// Verify and record every frame of a tick: one per player, in player order.
@@ -199,8 +202,7 @@ impl Sessions {
                 return Err((f.player, MotorRejection::TooManyFrames));
             }
             prev = Some(f.player);
-            self.check(f).map_err(|e| (f.player, e))?;
-            self.accept(f);
+            self.admit(f).map_err(|e| (f.player, e))?;
         }
         Ok(())
     }
@@ -243,11 +245,15 @@ impl Producer {
         (block, report)
     }
 
-    /// Sign `block` as is. Exposed so tests can model a dishonest node signing a bad block.
+    /// Sign `block` and make it the new tip.
     pub fn seal(&mut self, block: &mut Block) {
-        let h = block.hash();
-        block.producer_sig = Some(self.keypair.sign(BLOCK_DOMAIN, &h.0));
-        self.tip = h;
+        self.sign(block);
+        self.tip = block.hash();
+    }
+
+    /// Sign `block` without moving the tip.
+    pub fn sign(&self, block: &mut Block) {
+        block.producer_sig = Some(self.keypair.sign(BLOCK_DOMAIN, &block.hash().0));
     }
 }
 
