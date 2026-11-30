@@ -146,7 +146,8 @@ impl Replica {
                         }
                         break;
                     }
-                    Err(MotorRejection::ReplayedOrStaleTick { .. }) => {}
+                    // A refused frame leaves the mempool at the next commit: it is either older
+                    // than the player's last frame or loses its tick to the honest frame.
                     Err(e) => refused.push((*player, format!("{e:?}"))),
                 }
             }
@@ -435,6 +436,20 @@ impl Mesh {
     /// Gossip a motor frame to every member of the committee of the player's cell.
     pub fn submit(&mut self, frame: MotorFrame) -> Result<(), String> {
         let cell = *self.directory.get(&frame.player).ok_or("unknown player")?;
+        // A frame no newer than the player's last committed one is a replay: refuse it here, as
+        // the queue would only drop it silently behind the player's next honest frame.
+        let last = self.seats[&cell]
+            .iter()
+            .find_map(|n| self.nodes[n].replicas.get(&cell))
+            .and_then(|r| r.witness.sessions.0.get(&frame.player))
+            .map(|s| s.last_tick);
+        if let Some(last) = last.filter(|&last| frame.tick <= last) {
+            let why = MotorRejection::ReplayedOrStaleTick {
+                tick: frame.tick,
+                last,
+            };
+            return Err(format!("{why:?}"));
+        }
         for n in self.seats[&cell].clone() {
             let Some(r) = self
                 .nodes

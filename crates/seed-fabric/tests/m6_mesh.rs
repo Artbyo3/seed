@@ -247,3 +247,53 @@ fn mesh_hands_off_fails_over_ejects_and_rotates_without_losing_a_bit() {
     assert!(fractures > 0, "players must break walls");
     assert_eq!(redone, 2, "the crash and the fraud each re-ran one tick");
 }
+
+#[test]
+fn a_replayed_frame_is_refused_once_and_the_chain_goes_on() {
+    let mut mesh = Mesh::new(MeshConfig {
+        seed_json: HALL.into(),
+        nodes: 4,
+        epoch_ticks: 600,
+        key_seed: [9; 32],
+    })
+    .unwrap();
+    let mut signer = MotorSigner::new(Keypair::from_seed(&[3; 32]), 7);
+    let (cell, pos) = mesh.anchor("hall_west").unwrap();
+    mesh.join(
+        signer.keypair().public().clone(),
+        signer.session_nonce(),
+        cell,
+        pos,
+    )
+    .unwrap();
+    let walk = MotorIntent {
+        locomotion_dir: Vec2::new(Fixed::from_milli(500), Fixed::ZERO),
+        ..Default::default()
+    };
+    let mut refused = Vec::new();
+    let mut sent: Vec<seed_chain::MotorFrame> = Vec::new();
+    for tick in 1..=40u64 {
+        if tick == 20 {
+            refused.push(mesh.submit(sent[10].clone()).unwrap_err());
+        }
+        for e in mesh.tick().events {
+            if let MeshEvent::Rejected { reason, .. } = e {
+                refused.push(reason);
+            }
+        }
+        let f = signer.frame(tick + 1, walk);
+        sent.push(f.clone());
+        mesh.submit(f).unwrap();
+    }
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].contains("ReplayedOrStaleTick"), "{refused:?}");
+    let latest = mesh.blocks()[&mesh.cell_of(signer.player()).unwrap()]
+        .input
+        .frames
+        .clone();
+    assert_eq!(
+        latest.len(),
+        1,
+        "the honest chain is still admitted after the replay"
+    );
+}
