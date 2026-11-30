@@ -156,3 +156,10 @@ pub const MATERIALS: [Material; 5] = [
         opaque: true,
     },
 ];
+
+// FUTURE: LawModule — deterministic, fuel-metered, float-free WASM creator laws that run
+// alongside laws/0. Not part of MVP v0.1.
+pub trait LawModule {
+    fn id(&self) -> &str;
+    fn step(&self, universe: &mut crate::Universe, fuel: u64) -> u64;
+}

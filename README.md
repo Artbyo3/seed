@@ -25,7 +25,7 @@ Read the full engineering specification before contributing or building:
 - [x] **M3** — Per-cell event chain, checkpoints & Merkle desync forensics
 - [x] **M4** — The Nerve Boundary proof (2 players + neutral Fabric witness)
 - [ ] **M5 / M6** — PC VR (OpenXR) & Meta Quest standalone
-- [ ] **M7** — `seed-forge` offline AI seed recipe CLI
+- [x] **M7** — `seed-forge` offline AI seed recipe CLI (`cargo run -p seed-forge -- "a torchlit watchtower split by a cracked wall" --out seeds/forged.json`; needs `ANTHROPIC_API_KEY` or `ant auth login`)
 
 ## Running it
 
