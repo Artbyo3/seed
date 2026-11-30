@@ -1,4 +1,4 @@
-//! seed-core: the pure, headless, deterministic Universe Kernel.
+//! seed-core: the pure, headless, deterministic simulation core.
 //!
 //! No floats, no `HashMap`, no clocks, no threads. Same state + same inputs = same bits everywhere.
 

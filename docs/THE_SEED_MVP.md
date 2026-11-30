@@ -1,28 +1,37 @@
-# The Seed — Universe Kernel Specification (MVP)
+# The Seed — Engineering Specification (MVP)
 
-> **The Seed is not a game engine. It is a Universe Kernel.**
-> A world is **conserved matter + deterministic laws + local causal history**.
-> Your device is a **Nerve Terminal** (sensory in, muscle effort out) — never a copy of the whole universe.
-> Storage is a **cache**; only seeds, checkpoints, and causal events are real.
+The Seed is a deterministic multiplayer prototype. Servers ("the Fabric") simulate a world split
+into rooms ("cells"). Players run a thin client (the "Nerve Terminal", `link-start`) that sends
+bounded muscle effort and receives only what its avatar can see. Worlds grow from small seed files,
+and every room's simulation can be re-run and checked by other nodes.
 
-This document is the authoritative engineering brief for building The Seed MVP. It is written to be read end-to-end before writing code.
+This document is the engineering brief for the MVP and the record of its milestones. Read it end to
+end before writing code.
 
 ---
 
-## 1. Vision & Philosophy (The Singularity)
+## 1. Goal and Design
 
-Traditional platforms (VRChat, Unity, Unreal, Roblox) are built on two broken assumptions:
-1. Clients send **teleporting coordinates and outcomes** ("I moved here", "I dealt 50 damage"), forcing bolted-on anti-cheat systems to police every action after the fact.
-2. Every player's computer **loads the entire world into local RAM**, making modified-client wallhacks structurally unavoidable.
+The goal is a multiplayer world where the server, not the client, decides what happens, and where a
+client cannot learn what its player cannot see. None of the pieces is new on its own. Competitive
+games already run server-authoritative simulation and cull what each player receives. The Seed's
+aim is to combine them with determinism, so that any third party can re-run a room and prove a
+server wrong.
 
-**The Seed rejects both assumptions from first principles.** Like the real physical universe, there is **no separate "anti-cheat" system** — the laws of physics and locality *are* the system:
+Concretely:
 
-- You cannot walk through a concrete wall not because a guard checks a flag, but because **concrete is solid matter** and your body only applies **muscle forces** against matter it touches.
-- You cannot levitate off the ground because **gravity acts on mass** and pushing against empty air produces zero lift.
-- You cannot duplicate an iron bar because **mass is conserved** in the kernel's state transition laws.
-- You cannot steal a hidden player's location from RAM behind a concrete wall because **your device is not the universe** — it is strictly a **Nerve Terminal** that only receives physical signals (light, sound, contact forces) that actually cross open space to reach your body.
+- **Clients send effort, not outcomes.** There is no "I moved here" or "I dealt 50 damage". A client
+  sends a walk direction, jump and hand targets, clamped to muscle limits. You cannot walk through a
+  wall because the simulated wall stops your body, not because a separate check rejects the move.
+- **Mass is conserved.** Fracturing a block splits its mass into fragments and dust. Nothing is
+  created from nothing, so items cannot be duplicated through the physics.
+- **Clients only hold what they can see.** The server sends a player their own room plus bodies
+  visible through open portals. While a wall is intact, nothing from behind it is ever sent.
+- **Deterministic and checkable.** The simulation is bit-identical across machines, so a witness
+  can re-run any block and produce a fraud proof if the server lied.
 
-The Seed does not know what a "game", "RPG", "health bar", "weapon", or "anti-cheat" is. It provides **one coherent underlying physical and causal substrate** (a true kernel) on which any future world, game, tool, or social experience is built later and automatically makes sense of itself. Everything visual or scenario-specific in this MVP (like the Twin Stone Rooms seed) is strictly a **minimal reference experience built on top of the kernel** to prove the kernel works.
+The Seed has no notion of "game", "weapon" or "health". Everything scenario-specific in this MVP,
+like the Twin Rooms, Leaf and Hall seeds, is a small reference world for exercising the simulation.
 
 ---
 
@@ -55,24 +64,26 @@ Every design decision must derive from these three laws. Never bolt on an ad-hoc
 ### Core Axioms
 1. **Bit-identical determinism everywhere.** Zero `f32`/`f64`, zero `HashMap` iteration order, zero system-clock or thread-order dependence in simulation. Same seed + same laws + same events = identical BLAKE3 state root on x86_64 and aarch64.
 2. **Laws & generators are immutable once versioned.** Never silently change the math of `laws/0` or `gen/.../0`; breaking changes bump the version (`laws/1`), like a protocol hard fork.
-3. **Objective fraud proofs over naive voting.** Because laws are deterministic, **one single honest witness** holding a signed invalid block can mathematically prove a node lied — defeating Sybil bot swarms on physics correctness.
+3. **Objective fraud proofs over voting.** Because the laws are deterministic, one honest witness holding a signed invalid block can prove the signer lied, however many dishonest nodes vote otherwise. This protects a room only while at least one honest witness is seated on its committee. Seat selection is not Sybil-resistant yet (see Limits).
 4. **Everything is a recipe, storage is a cache.** Worlds grow locally from compact seeds + checkpoints. Cosmetics scale to device capability; collision, matter, portals, and physics are canonical.
 5. **AI creates offline, never in the frame loop.** AI writes world seeds, parametric recipes, and generators at creation time — never inside the 60 Hz kernel loop.
 6. **Post-quantum by default + crypto agility.** The kernel ships post-quantum from Day 1 (`ML-DSA-65` NIST FIPS 204 signatures, `BLAKE3` 256-bit hashes, and PQ-hybrid QUIC transport), while still tagging every hash and signature with a versioned `scheme_id` so future algorithms (e.g., `SLH-DSA`) can swap in cleanly.
 7. **Git-style offline persistence.** Checkpoints are small, content-addressed, and cached on every participant's device (and optionally pinned on lightweight community/home anchor nodes). No central company owns or can shut down a world.
 
-### Honest Technical Boundaries (Designed With Eyes Open)
-- **Rule-breaking cheats** (flying, noclip, speedhacks, teleporting, item duping, fake damage): **impossible by design** via Law 1 + deterministic witness verification.
-- **Client-side wallhacks behind solid boundaries:** **impossible in client RAM** via Laws 2 & 3. At the Fabric layer, v0.x relies on **neutral / anonymized rotating witnesses** (who are not playing inside the cell they simulate), behind a swappable `VisibilityLayer` trait so future fast ZK / commit-reveal proofs can drop in without rewriting the kernel.
-- **Physically legal synthetic inputs (external aimbots / macros):** outside pure physics; addressed post-MVP via behavioral / motion-fingerprint layers.
-- **Sequencer/host packet censorship:** since M8 each cell is kept by a 3-node committee (one sequencer, two witnesses that re-run every block) ranked per epoch by a hash of `(seed, epoch, cell, node)`. VRF-anonymized selection and censorship proofs from peer-gossip intent receipts remain `// FUTURE:` comments on the `WitnessCommittee` and `SequencerPolicy` traits.
-- **Cosmetic modding of already-visible data:** once light reaches a player's eyes, a modified open-source renderer can style those visible pixels differently; true hiding only comes from never sending occluded data in the first place.
+### Limits
+- **Client cheats that claim outcomes** (flying, noclip, speedhacks, teleporting, item duping, fake damage): a client cannot send these, because its only input is clamped effort that the server simulates. That holds only while the server or its witnesses are honest.
+- **Wallhacks:** the client never receives what is behind an intact wall, so there is nothing in its memory to read. The Fabric nodes do see everything in the rooms they keep. Hiding a room from its own nodes (ZK or commit-reveal visibility behind the `VisibilityLayer` trait) is future work.
+- **Legal synthetic input (aimbots, macros):** not addressed. They send valid effort.
+- **Sybil attacks on committees:** since M8 each cell is kept by a 3-node committee (one sequencer, two witnesses that re-run every block), ranked per epoch by a hash of `(seed, epoch, cell, node)`. A node's id comes from its own key, so an attacker can generate keys until it ranks into a committee. Seats need a cost or an ungrindable randomness source (stake, a permissioned list, or a VRF over an unbiasable seed). VRF selection and censorship proofs remain `// FUTURE:` comments on the `WitnessCommittee` and `SequencerPolicy` traits.
+- **One process:** the M8 nodes run in one program and trade data in memory. Peering them over the network is future work.
+- **Physics scope:** laws/0 bodies are axis-aligned boxes without rotation, and walls run along one axis.
+- **Cosmetic modding of visible data:** once something is visible, a modified renderer can draw it differently. Only data that is never sent stays hidden.
 
 ---
 
 ## 4. MVP Scope (Two Focused Phases)
 
-### Phase 1 — MVP v0.1 (M0–M4 + M7): The Universe Kernel Proof
+### Phase 1 — MVP v0.1 (M0–M4 + M7): The Core Proof
 Goal: Deliver the **60-second magic moment** on Desktop before fighting VR/Android toolchains.
 1. Load a tiny (~2 KB) seed → machine grows two stone/concrete rooms separated by a breakable wall, with wooden support beams and movable physical props.
 2. Push/hit a wooden beam or wall with a muscle-driven body → real structural impulse fractures the concrete deterministically into conserved-mass debris, opening a physical **Portal**.
