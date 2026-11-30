@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="seed-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 760" width="600" height="760" role="img" aria-label="The Seed — Perpetual Expanding 3D Hollow Egg Shell">
+                <style>
+                    /* Subtle breathing on rim specular catchlights */
+                    .rim-glint {
+                        animation: rimGlint 5.6s infinite;
+                        will-change: opacity;
+                    }
+
+                    #seed-svg.is-paused * {
+                        animation-play-state: paused !important;
+                    }
+
+                    @keyframes rimGlint {
+                        0%   { opacity: 0.72; animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1); }
+                        40%  { opacity: 0.96; animation-timing-function: cubic-bezier(0.35, 0, 0.55, 1); }
+                        100% { opacity: 0.72; }
+                    }
+                </style>
+
+                <defs>
+                    <!-- ================================================================= -->
+                    <!-- GOLDEN-RATIO BOTANICAL 3D EGG VESSEL GEOMETRY (centered 300, 388) -->
+                    <!-- ================================================================= -->
+                    <path id="egg-outer" d="M 300,80 C 396,80 512,258 512,452 C 512,600 420,696 300,696 C 180,696 88,600 88,452 C 88,258 204,80 300,80 Z"/>
+                    <path id="egg-inner" d="M 300,100 C 384,100 492,266 492,450 C 492,586 408,676 300,676 C 192,676 108,586 108,450 C 108,266 216,100 300,100 Z"/>
+                    <path id="egg-lip" fill-rule="evenodd" d="M 300,80 C 396,80 512,258 512,452 C 512,600 420,696 300,696 C 180,696 88,600 88,452 C 88,258 204,80 300,80 Z M 300,100 C 216,100 108,266 108,450 C 108,586 192,676 300,676 C 408,676 492,586 492,450 C 492,266 384,100 300,100 Z"/>
+
+                    <!-- Clip Paths -->
+                    <clipPath id="clip-cavity"><use href="#egg-inner"/></clipPath>
+                    <clipPath id="clip-lip"><use href="#egg-lip"/></clipPath>
+
+                    <!-- ================================================================= -->
+                    <!-- 15 PHASE-STAGGERED 4x4 ORDERED BAYER WAVE PATTERNS                -->
+                    <!-- Wavelength: 7 rings | dur="5.6s" | Step: 0.8s outward             -->
+                    <!-- Palette: #070912 -> #243659 -> #dfbe8a -> #fdf7ec (peak @ 0.40)   -->
+                    <!--          -> #9c727c -> #1e233b -> #070912                         -->
+                    <!-- ================================================================= -->
+
+                    <!-- OUTER CORONA ZONES (6 -> 0, dissolving outward into stardust)     -->
+                    <!-- Outer 6 (outermost stardust: 6.25% = 1/16, begin="-0.0s") -->
+                    <pattern id="out-6" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-0.0s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Outer 5 (12.5% = 2/16, begin="-0.8s") -->
+                    <pattern id="out-5" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,4h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-0.8s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Outer 4 (18.75% = 3/16, begin="-1.6s") -->
+                    <pattern id="out-4" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM4,4h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-1.6s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Outer 3 (25% = 4/16, begin="-2.4s") -->
+                    <pattern id="out-3" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-2.4s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Outer 2 (37.5% = 6/16, begin="-3.2s") -->
+                    <pattern id="out-2" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-3.2s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Outer 1 (50% = 8/16, begin="-4.0s") -->
+                    <pattern id="out-1" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-4.0s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Outer 0 (just outside lip: 62.5% = 10/16, begin="-4.8s") -->
+                    <pattern id="out-0" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h6v2h-6zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h4v2h-4zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-4.8s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+
+                    <!-- BEVELED LIP SHIMMER (75% = 12/16, begin="-0.0s") -->
+                    <pattern id="lip-wave" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h8v2h-8zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h8v2h-8zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-0.0s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+
+                    <!-- INNER CAVITY ZONES (6 -> 0, blooming from deep center to inner wall) -->
+                    <!-- Inner 6 (inner wall: 75% = 12/16, begin="-0.8s") -->
+                    <pattern id="in-6" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h8v2h-8zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h8v2h-8zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-0.8s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Inner 5 (62.5% = 10/16, begin="-1.6s") -->
+                    <pattern id="in-5" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h6v2h-6zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h4v2h-4zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-1.6s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Inner 4 (56.25% = 9/16, begin="-2.4s") -->
+                    <pattern id="in-4" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h6v2h-6zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-2.4s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Inner 3 (50% = 8/16, begin="-3.2s") -->
+                    <pattern id="in-3" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-3.2s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Inner 2 (43.75% = 7/16, begin="-4.0s") -->
+                    <pattern id="in-2" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-4.0s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Inner 1 (37.5% = 6/16, begin="-4.8s") -->
+                    <pattern id="in-1" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM6,6h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-4.8s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+                    <!-- Inner 0 (center heart: 31.25% = 5/16, begin="-5.6s") -->
+                    <pattern id="in-0" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2z" fill="#070912">
+                            <animate attributeName="fill" values="#070912;#243659;#dfbe8a;#fdf7ec;#9c727c;#1e233b;#070912" keyTimes="0;0.16;0.30;0.40;0.62;0.82;1" calcMode="spline" keySplines="0.4 0 0.6 1;0.3 0 0.7 1;0.2 0 0.4 1;0.25 0 0.5 1;0.4 0 0.6 1;0.4 0 0.6 1" dur="5.6s" begin="-5.6s" repeatCount="indefinite"/>
+                        </path>
+                    </pattern>
+
+                    <!-- STATIC SCULPTURAL DEPTH PATTERNS (Shadow Overhang & Speculars)    -->
+                    <pattern id="k-25" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2z" fill="#04060d"/>
+                    </pattern>
+                    <pattern id="k-50" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#04060d"/>
+                    </pattern>
+                    <pattern id="k-75" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h8v2h-8zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h8v2h-8zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#04060d"/>
+                    </pattern>
+                    <pattern id="k-87" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h8v2h-8zM0,2h4v2h-4zM6,2h2v2h-2zM0,4h8v2h-8zM2,6h6v2h-6z" fill="#04060d"/>
+                    </pattern>
+                    <pattern id="w-50" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h2v2h-2zM4,0h2v2h-2zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h2v2h-2zM4,4h2v2h-2zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#ffffff"/>
+                    </pattern>
+                    <pattern id="w-75" class="bayer-pat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="scale(1.25)">
+                        <path shape-rendering="crispEdges" d="M0,0h8v2h-8zM2,2h2v2h-2zM6,2h2v2h-2zM0,4h8v2h-8zM2,6h2v2h-2zM6,6h2v2h-2z" fill="#ffffff"/>
+                    </pattern>
+                </defs>
+
+                <!-- Optional Deep Obsidian Backdrop (omitted cleanly in Transparent mode) -->
+                
+
+                <!-- ========================================================================= -->
+                <!-- 1. OUTER EXPANDING CORONA (7 CONCENTRIC BAYER RINGS: out-6 -> out-0)      -->
+                <!-- ========================================================================= -->
+                <g>
+                    <!-- Outer 6 (outermost stardust) -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.36 1.27) translate(-300 -388)" fill="url(#out-6)"/>
+                    <!-- Outer 5 -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.30 1.225) translate(-300 -388)" fill="#04060d"/>
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.30 1.225) translate(-300 -388)" fill="url(#out-5)"/>
+                    <!-- Outer 4 -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.24 1.18) translate(-300 -388)" fill="#04060d"/>
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.24 1.18) translate(-300 -388)" fill="url(#out-4)"/>
+                    <!-- Outer 3 -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.18 1.135) translate(-300 -388)" fill="#04060d"/>
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.18 1.135) translate(-300 -388)" fill="url(#out-3)"/>
+                    <!-- Outer 2 -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.125 1.095) translate(-300 -388)" fill="#04060d"/>
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.125 1.095) translate(-300 -388)" fill="url(#out-2)"/>
+                    <!-- Outer 1 -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.075 1.055) translate(-300 -388)" fill="#04060d"/>
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.075 1.055) translate(-300 -388)" fill="url(#out-1)"/>
+                    <!-- Outer 0 (just outside lip) -->
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.032 1.024) translate(-300 -388)" fill="#04060d"/>
+                    <use href="#egg-outer" transform="translate(300 388) scale(1.032 1.024) translate(-300 -388)" fill="url(#out-0)"/>
+                </g>
+
+                <!-- ========================================================================= -->
+                <!-- 2. DEEP CONCAVE HOLLOW CAVITY (7 EXPANDING BAYER RINGS: in-6 -> in-0)     -->
+                <!-- ========================================================================= -->
+                <g clip-path="url(#clip-cavity)">
+                    <!-- Inner 6 (inner wall) -->
+                    <use href="#egg-inner" fill="#060812"/>
+                    <use href="#egg-inner" fill="url(#in-6)"/>
+                    <!-- Inner 5 -->
+                    <use href="#egg-inner" transform="translate(300 398) scale(0.87) translate(-300 -398)" fill="#060812"/>
+                    <use href="#egg-inner" transform="translate(300 398) scale(0.87) translate(-300 -398)" fill="url(#in-5)"/>
+                    <!-- Inner 4 -->
+                    <use href="#egg-inner" transform="translate(300 404) scale(0.74) translate(-300 -404)" fill="#060812"/>
+                    <use href="#egg-inner" transform="translate(300 404) scale(0.74) translate(-300 -404)" fill="url(#in-4)"/>
+                    <!-- Inner 3 -->
+                    <use href="#egg-inner" transform="translate(300 410) scale(0.60) translate(-300 -410)" fill="#060812"/>
+                    <use href="#egg-inner" transform="translate(300 410) scale(0.60) translate(-300 -410)" fill="url(#in-3)"/>
+                    <!-- Inner 2 -->
+                    <use href="#egg-inner" transform="translate(300 416) scale(0.46) translate(-300 -416)" fill="#060812"/>
+                    <use href="#egg-inner" transform="translate(300 416) scale(0.46) translate(-300 -416)" fill="url(#in-2)"/>
+                    <!-- Inner 1 -->
+                    <use href="#egg-inner" transform="translate(300 422) scale(0.32) translate(-300 -422)" fill="#060812"/>
+                    <use href="#egg-inner" transform="translate(300 422) scale(0.32) translate(-300 -422)" fill="url(#in-1)"/>
+                    <!-- Inner 0 (center heart) -->
+                    <use href="#egg-inner" transform="translate(300 426) scale(0.18) translate(-300 -426)" fill="#060812"/>
+                    <use href="#egg-inner" transform="translate(300 426) scale(0.18) translate(-300 -426)" fill="url(#in-0)"/>
+
+                    <!-- Static Sculptural Upper-Vault Occlusion Overhang Shadow (Carved 3D Depth) -->
+                    <g fill="none">
+                        <use href="#egg-inner" transform="translate(6 22)" stroke="url(#k-50)" stroke-width="40"/>
+                        <use href="#egg-inner" transform="translate(3 12)" stroke="url(#k-75)" stroke-width="22"/>
+                        <use href="#egg-inner" transform="translate(1 5)" stroke="url(#k-87)" stroke-width="10"/>
+                    </g>
+                </g>
+
+                <!-- ========================================================================= -->
+                <!-- 3. FILLED EVENODD BEVELED EGG LIP (#egg-lip) WITH WAVE HANDOFF & GLINTS   -->
+                <!-- ========================================================================= -->
+                <g clip-path="url(#clip-lip)">
+                    <!-- Deep Obsidian-Alabaster Rim Base -->
+                    <use href="#egg-lip" fill="#0d111e"/>
+                    <!-- Seamless Wave Handoff Across the Beveled Lip -->
+                    <use href="#egg-lip" fill="url(#lip-wave)"/>
+
+                    <!-- Soft Lower-Left & Upper-Right Bevel Shadow Transition for 3D Form -->
+                    <ellipse cx="136" cy="592" rx="126" ry="120" fill="url(#k-25)"/>
+                    <ellipse cx="456" cy="220" rx="124" ry="140" fill="url(#k-25)"/>
+
+                    <!-- Crisp Bayer-Dithered Specular Catchlights -->
+                    <g class="rim-glint">
+                        <ellipse cx="172" cy="180" rx="112" ry="138" fill="url(#w-50)"/>
+                        <ellipse cx="164" cy="170" rx="60" ry="80" fill="url(#w-75)"/>
+                        <path d="M 492,462 C 492,588 408,676 304,676" fill="none" stroke="url(#w-75)" stroke-width="6.5" stroke-linecap="round"/>
+                    </g>
+                </g>
+
+                <!-- Razor-Sharp Outer Upper-Left & Opposite Inner Lower-Right Bevel Hairlines -->
+                <path class="rim-glint" d="M 94,434 C 94,252 210,84 300,84 C 340,84 376,106 404,142" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+                <path class="rim-glint" d="M 492,464 C 492,588 408,676 304,676" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+                <use href="#egg-inner" fill="none" stroke="#04060d" stroke-width="1.6" opacity="0.76"/>
+            </svg>

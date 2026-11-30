@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/the-seed-expanding-egg.svg" alt="The Seed: an expanding hollow egg shell" width="300">
+</p>
+
 # The Seed
 
 > **The Seed is not a game engine. It is a Universe Kernel.**
