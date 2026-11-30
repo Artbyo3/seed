@@ -142,6 +142,28 @@ async fn nerve_boundary_proof() {
     ids.dedup();
     assert_eq!(ids.len(), n, "an entity appeared twice in one perception");
 
+    // 3. An honest player reaching beyond arm's length (a shove while looking up, as a mouse
+    //    click does) is clamped by the client, never refused, and keeps moving afterwards.
+    drain(&mut a);
+    a.set_intent(MotorIntent {
+        locomotion_dir: Vec2::new(Fixed::from_milli(-500), Fixed::ZERO),
+        right_hand_target: seed_core::Vec3::from_mm(0, 1_450, 850),
+        jump_effort: Fixed::from_int(3),
+        ..Default::default()
+    });
+    let (refused, reaching) =
+        wait_for(&mut a, 90, |e| matches!(e, ClientEvent::Rejected { .. })).await;
+    assert!(
+        refused.is_none(),
+        "an honest over-reach was refused: {refused:?}"
+    );
+    let moved = (reaching.first().unwrap().eye - reaching.last().unwrap().eye).length();
+    assert!(
+        moved > Fixed::from_milli(500),
+        "A must keep moving after over-reaching, moved {moved}"
+    );
+    a.set_intent(MotorIntent::default());
+
     // 3a. Tampered client: each forged frame is refused with the reason, and the honest chain goes on.
     for (cheat, reason) in [
         (Cheat::OverLimitForce, "EffortOutOfBounds"),

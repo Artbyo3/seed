@@ -121,20 +121,6 @@ pub enum MotorRejection {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sessions(pub BTreeMap<PlayerId, Session>);
 
-fn effort_in_bounds(f: &MotorFrame) -> bool {
-    let i = &f.intent;
-    let unit = |x: seed_core::Fixed| x >= seed_core::Fixed::ZERO && x <= seed_core::Fixed::ONE;
-    // Honest clients send efforts inside the muscle law's range (with 1% rounding slack). The
-    // kernel would clamp anything else anyway; refusing it marks a tampered client.
-    let slack = seed_core::Fixed::from_ratio(101, 100);
-    i.locomotion_dir.length() <= slack
-        && unit(i.jump_effort)
-        && unit(i.left_grip_effort)
-        && unit(i.right_grip_effort)
-        && i.left_hand_target.length() <= laws::ARM_REACH * slack
-        && i.right_hand_target.length() <= laws::ARM_REACH * slack
-}
-
 impl Sessions {
     /// Register the sessions a tick's spawns open.
     pub fn open(&mut self, input: &TickInput) -> Result<(), MotorRejection> {
@@ -178,7 +164,7 @@ impl Sessions {
                 .map_err(|_| MotorRejection::BadSignature)?,
             (None, false) => {}
         }
-        if !effort_in_bounds(f) {
+        if !f.intent.within_muscle_bounds() {
             return Err(MotorRejection::EffortOutOfBounds);
         }
         Ok(())

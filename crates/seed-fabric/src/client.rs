@@ -182,7 +182,9 @@ pub async fn connect(
                     break;
                 }
             }
-            let frame = signer.frame(next, *intent_c.lock().unwrap());
+            // An honest client signs only legal effort: a frame the Fabric refuses would still
+            // advance our hash chain and break every frame after it.
+            let frame = signer.frame(next, intent_c.lock().unwrap().clamped());
             last_sent = Some(frame.clone());
             if let Err(e) = wire::send(&mut send, &ClientMsg::Motor(frame)).await {
                 break e;

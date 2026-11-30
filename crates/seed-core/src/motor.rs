@@ -24,6 +24,34 @@ pub struct MotorIntent {
     pub right_grip_effort: Fixed,
 }
 
+impl MotorIntent {
+    /// The same effort, clamped into the muscle law's range. Honest clients sign this, so the
+    /// Fabric never sees an out-of-range frame from them.
+    pub fn clamped(self) -> Self {
+        MotorIntent {
+            locomotion_dir: self.locomotion_dir.clamp_unit(),
+            jump_effort: unit(self.jump_effort),
+            left_hand_target: self.left_hand_target.clamp_length(laws::ARM_REACH),
+            right_hand_target: self.right_hand_target.clamp_length(laws::ARM_REACH),
+            left_grip_effort: unit(self.left_grip_effort),
+            right_grip_effort: unit(self.right_grip_effort),
+        }
+    }
+
+    /// Every effort is inside the muscle law's range, with 1% slack for fixed-point rounding.
+    /// The kernel clamps anything else anyway; a frame outside this marks a tampered client.
+    pub fn within_muscle_bounds(&self) -> bool {
+        let slack = Fixed::from_ratio(101, 100);
+        let is_unit = |x: Fixed| x >= Fixed::ZERO && x <= Fixed::ONE;
+        self.locomotion_dir.length() <= slack
+            && is_unit(self.jump_effort)
+            && is_unit(self.left_grip_effort)
+            && is_unit(self.right_grip_effort)
+            && self.left_hand_target.length() <= laws::ARM_REACH * slack
+            && self.right_hand_target.length() <= laws::ARM_REACH * slack
+    }
+}
+
 fn unit(v: Fixed) -> Fixed {
     v.clamp(Fixed::ZERO, Fixed::ONE)
 }
