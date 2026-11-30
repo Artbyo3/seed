@@ -146,12 +146,6 @@ pub fn verify(
     }
 }
 
-// FUTURE: WitnessCommittee — VRF-selected, rotating, anonymized witness committees with
-// economic slashing. MVP v0.1 runs one neutral Fabric node per test cell.
-pub trait WitnessCommittee {
-    fn witnesses_for(&self, cell: seed_core::CellId, epoch: u64) -> Vec<VersionedPublicKey>;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

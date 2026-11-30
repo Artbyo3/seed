@@ -1,17 +1,18 @@
-//! seed-fabric: the neutral Fabric node and the terminal-side network client.
+//! seed-fabric: Fabric nodes (one neutral node, or a mesh of many sharing one world) and the
+//! terminal-side network client.
 
 pub mod client;
+pub mod committee;
+pub mod mesh;
 pub mod server;
 pub mod wire;
 
 pub use client::{connect, Cheat, ClientEvent, ClientHandle};
+pub use committee::{
+    FirstLive, NodeId, RankedCommittees, SequencerPolicy, WitnessCommittee, COMMITTEE_SIZE,
+};
+pub use mesh::{Mesh, MeshConfig, MeshEvent, NodeFault, TickReport};
 pub use server::{start, FabricConfig, FabricHandle};
-
-// FUTURE: SequencerPolicy — censorship proofs and sequencer rotation. MVP v0.1 runs one
-// neutral Fabric node per test cell.
-pub trait SequencerPolicy {
-    fn may_sequence(&self, node: &seed_crypto::VersionedPublicKey, tick: u64) -> bool;
-}
 
 // FUTURE: VisibilityLayer — ZK / commit-reveal visibility proofs. MVP v0.1 trusts the neutral
 // node to apply `Universe::perceive` honestly.
