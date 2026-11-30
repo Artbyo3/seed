@@ -76,14 +76,11 @@ Done:
   `seed-gen`. `seed-format` holds only kernel formats. A motor log keeps its recipe as opaque
   provenance; the caller boots the matching world.
 
-Policy that still lives in the kernel, and where it goes:
-
-1. **The avatar body.** Its mass, size and muscle strength are `laws/0` constants. They become a
-   body table in the world image, with today's values as the `laws/0` defaults.
-2. **Materials.** Concrete, stone, wood, iron and flesh are a fixed table in `laws/0`. They become a
-   material table in the world image, again with today's values as the defaults.
-
-Each move must leave every golden state root unchanged.
+Kept in `laws/0` on purpose: **the avatar body and the five materials.** Its 80 kg box avatar
+and its concrete, stone, wood, iron and flesh are part of what `laws/0` means, and `laws/0` is
+frozen. Turning them into data would rewire frozen physics code for no gain, since every
+`laws/0` world uses exactly these values. `laws/1` takes bodies and materials as world data from
+the start instead.
 
 ## Mechanisms still to build
 
@@ -91,6 +88,7 @@ Each move must leave every golden state root unchanged.
   define its own rules, acting only through kernel mechanisms.
 - **General space.** Boundaries of any shape and direction, and regions that nest (floors, zones,
   rooms, open fields).
-- **General matter (`laws/1`).** Rotation, joints, terrain.
+- **General matter (`laws/1`).** Rotation, joints, terrain, and bodies (skeletons, sizes,
+  strengths) and materials defined by each world rather than built into the laws.
 - **Networked nodes.** Nodes in separate processes and machines, with committee seating that keeps
   at least one honest witness per cell.
