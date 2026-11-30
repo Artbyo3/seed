@@ -20,6 +20,7 @@ The Seed provides one coherent, deterministic, post-quantum physical and causal 
 
 Read the full engineering specification before contributing or building:
 - [docs/THE_SEED_MVP.md](docs/THE_SEED_MVP.md)
+- [docs/KERNEL.md](docs/KERNEL.md): the kernel interface (what goes in, what comes out, what is guaranteed)
 
 ## Status
 
