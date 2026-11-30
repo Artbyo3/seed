@@ -8,3 +8,7 @@ rust-version.workspace = true
 [dependencies]
 seed-core.workspace = true
 seed-crypto.workspace = true
+seed-format.workspace = true
+postcard = { version = "1", features = ["alloc"] }
+serde = { version = "1", features = ["derive"] }
+seed-gen.workspace = true

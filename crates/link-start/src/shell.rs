@@ -1,0 +1,509 @@
+//! Bevy as a thin cosmetic shell: input becomes a `MotorIntent`, perceptions become meshes.
+//!
+//! No simulation state lives in the ECS. The kernel steps at 60 Hz in `FixedUpdate`; rendering
+//! and head rotation run at the display rate, interpolating between the last two perceptions.
+
+use crate::link::LocalLink;
+use crate::Options;
+use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{save_to_disk, Screenshot};
+use bevy::time::Fixed as FixedClock;
+use bevy::window::{CursorGrabMode, PrimaryWindow};
+use seed_core::{EntityId, Fixed as Fx, MotorIntent, PanelState, Perception, Shape};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Cosmetic conversion. Floats exist only here, never on the way back into the kernel except
+/// as the player's own (clamped) motor effort.
+fn f(x: Fx) -> f32 {
+    x.to_bits() as f32 / 4_294_967_296.0
+}
+
+fn v(p: seed_core::Vec3) -> Vec3 {
+    Vec3::new(f(p.x), f(p.y), f(p.z))
+}
+
+fn fx(x: f32) -> Fx {
+    Fx::from_bits((x as f64 * 4_294_967_296.0) as i64)
+}
+
+#[derive(Resource)]
+struct Terminal {
+    link: LocalLink,
+    opts: Options,
+    prev: Option<Perception>,
+    cur: Option<Perception>,
+    fresh: bool,
+    ticks: u64,
+    done: bool,
+    exit_in: u32,
+    status: String,
+}
+
+impl Terminal {
+    fn save_log(&mut self) {
+        let bytes = self.link.log().to_bytes();
+        self.status = match std::fs::write(&self.opts.record, &bytes) {
+            Ok(()) => format!(
+                "saved {} ({} ticks, {} bytes). live state_root {}",
+                self.opts.record.display(),
+                self.link.log().inputs.len(),
+                bytes.len(),
+                self.link.state_root()
+            ),
+            Err(e) => format!("could not save {}: {e}", self.opts.record.display()),
+        };
+        println!("{}", self.status);
+    }
+}
+
+#[derive(Resource, Default)]
+struct Look {
+    yaw: f32,
+    pitch: f32,
+}
+
+#[derive(Resource)]
+struct Palette {
+    cube: Handle<Mesh>,
+    mats: BTreeMap<(u16, u8), Handle<StandardMaterial>>,
+}
+
+#[derive(Resource, Default)]
+struct SceneSync {
+    bodies: BTreeMap<EntityId, Entity>,
+    geometry: Vec<Entity>,
+    geometry_key: Option<(Vec<seed_core::StaticBox>, Vec<seed_core::Wall>)>,
+}
+
+#[derive(Component)]
+struct Interp {
+    prev: Vec3,
+    cur: Vec3,
+}
+
+#[derive(Component)]
+struct Hud;
+
+#[derive(Component)]
+struct Eye;
+
+const VARIANT_STATIC: u8 = 0;
+const VARIANT_PROP: u8 = 1;
+const VARIANT_DEBRIS: u8 = 2;
+const VARIANT_AVATAR: u8 = 3;
+
+pub fn run(link: LocalLink, opts: Options) {
+    // Autopilot sprints along +x; its camera looks off to the side to show the room.
+    let yaw = -std::f32::consts::FRAC_PI_2 + if opts.autopilot.is_some() { 0.55 } else { 0.0 };
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "The Seed - link-start".into(),
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(Time::<FixedClock>::from_hz(60.0))
+        .insert_resource(Terminal {
+            link,
+            opts,
+            prev: None,
+            cur: None,
+            fresh: false,
+            ticks: 0,
+            done: false,
+            exit_in: 45,
+            status: String::new(),
+        })
+        // Start facing +x, toward the dividing wall.
+        .insert_resource(Look { yaw, pitch: -0.15 })
+        .init_resource::<SceneSync>()
+        .insert_resource(AmbientLight {
+            color: Color::srgb(1.0, 0.9, 0.75),
+            brightness: 60.0,
+            ..default()
+        })
+        .insert_resource(ClearColor(Color::srgb(0.03, 0.03, 0.05)))
+        .add_systems(Startup, setup)
+        .add_systems(FixedUpdate, tick_kernel)
+        .add_systems(
+            Update,
+            (
+                capture_cursor,
+                mouse_look,
+                save_on_key,
+                sync_scene,
+                interpolate,
+                place_camera,
+                update_hud,
+                autopilot_finish,
+            )
+                .chain(),
+        )
+        .run();
+}
+
+fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let colors: [(f32, f32, f32); 5] = [
+        (0.62, 0.62, 0.6),
+        (0.42, 0.39, 0.35),
+        (0.55, 0.36, 0.2),
+        (0.3, 0.32, 0.36),
+        (0.2, 0.5, 0.95),
+    ];
+    let mut mats = BTreeMap::new();
+    for (id, (r, g, b)) in colors.into_iter().enumerate() {
+        for variant in [VARIANT_STATIC, VARIANT_PROP, VARIANT_DEBRIS, VARIANT_AVATAR] {
+            let shade = if variant == VARIANT_DEBRIS { 0.8 } else { 1.0 };
+            let color = if variant == VARIANT_AVATAR {
+                Color::srgb(0.2, 0.5, 0.95)
+            } else {
+                Color::srgb(r * shade, g * shade, b * shade)
+            };
+            mats.insert(
+                (id as u16, variant),
+                materials.add(StandardMaterial {
+                    base_color: color,
+                    perceptual_roughness: 0.92,
+                    ..default()
+                }),
+            );
+        }
+    }
+    commands.insert_resource(Palette {
+        cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
+        mats,
+    });
+    // The player carries a torch: a warm point light at the eye.
+    let lens = Projection::Perspective(PerspectiveProjection {
+        fov: 75f32.to_radians(),
+        near: 0.05,
+        ..default()
+    });
+    commands
+        .spawn((
+            Camera3d::default(),
+            lens,
+            Transform::from_xyz(-3.0, 1.6, 0.0),
+            Eye,
+        ))
+        .with_child((
+            PointLight {
+                color: Color::srgb(1.0, 0.75, 0.45),
+                intensity: 250_000.0,
+                range: 30.0,
+                shadows_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(0.25, 0.3, 0.0),
+        ));
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 2_500.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(2.0, 6.0, 3.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    commands.spawn((
+        Text::new(""),
+        TextFont {
+            font_size: 15.0,
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(10.0),
+            left: Val::Px(12.0),
+            ..default()
+        },
+        Hud,
+    ));
+}
+
+fn look_dir(look: &Look) -> Vec3 {
+    Quat::from_euler(EulerRot::YXZ, look.yaw, look.pitch, 0.0) * Vec3::NEG_Z
+}
+
+fn intent_from_input(
+    keys: &ButtonInput<KeyCode>,
+    buttons: &ButtonInput<MouseButton>,
+    look: &Look,
+) -> MotorIntent {
+    let fwd = Vec3::new(-look.yaw.sin(), 0.0, -look.yaw.cos());
+    let right = Vec3::new(look.yaw.cos(), 0.0, -look.yaw.sin());
+    let axis = |pos: KeyCode, neg: KeyCode| {
+        keys.pressed(pos) as i32 as f32 - keys.pressed(neg) as i32 as f32
+    };
+    let mut dir =
+        fwd * axis(KeyCode::KeyW, KeyCode::KeyS) + right * axis(KeyCode::KeyD, KeyCode::KeyA);
+    dir = dir.normalize_or_zero()
+        * if keys.pressed(KeyCode::ShiftLeft) {
+            1.0
+        } else {
+            0.5
+        };
+
+    let reaching = buttons.pressed(MouseButton::Left) || buttons.pressed(MouseButton::Right);
+    let hand = if reaching {
+        Vec3::new(0.0, 0.6, 0.0) + look_dir(look) * 0.85
+    } else {
+        Vec3::ZERO
+    };
+    MotorIntent {
+        locomotion_dir: seed_core::Vec2::new(fx(dir.x), fx(dir.z)),
+        jump_effort: if keys.pressed(KeyCode::Space) {
+            Fx::ONE
+        } else {
+            Fx::ZERO
+        },
+        right_hand_target: seed_core::Vec3::new(fx(hand.x), fx(hand.y), fx(hand.z)),
+        right_grip_effort: if buttons.pressed(MouseButton::Right) {
+            Fx::ONE
+        } else {
+            Fx::ZERO
+        },
+        ..default()
+    }
+}
+
+fn tick_kernel(
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    look: Res<Look>,
+    mut term: ResMut<Terminal>,
+) {
+    if term.done {
+        return;
+    }
+    let intent = match term.opts.autopilot {
+        // Stand still for a second, then sprint straight at the wall.
+        Some(_) if term.ticks < 60 => MotorIntent::default(),
+        Some(_) => MotorIntent {
+            locomotion_dir: seed_core::Vec2::new(Fx::ONE, Fx::ZERO),
+            ..default()
+        },
+        None => intent_from_input(&keys, &buttons, &look),
+    };
+    let p = term.link.tick(intent);
+    term.prev = term.cur.take();
+    term.cur = p;
+    term.fresh = true;
+    term.ticks += 1;
+    if term.opts.autopilot.is_some_and(|n| term.ticks >= n) {
+        term.done = true;
+        term.save_log();
+    }
+}
+
+fn capture_cursor(
+    buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    let Ok(mut w) = windows.single_mut() else {
+        return;
+    };
+    if buttons.just_pressed(MouseButton::Left) {
+        w.cursor_options.grab_mode = CursorGrabMode::Locked;
+        w.cursor_options.visible = false;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        w.cursor_options.grab_mode = CursorGrabMode::None;
+        w.cursor_options.visible = true;
+    }
+}
+
+fn mouse_look(
+    motion: Res<AccumulatedMouseMotion>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut look: ResMut<Look>,
+) {
+    let Ok(w) = windows.single() else { return };
+    if w.cursor_options.grab_mode == CursorGrabMode::None {
+        return;
+    }
+    look.yaw -= motion.delta.x * 0.0025;
+    look.pitch = (look.pitch - motion.delta.y * 0.0025).clamp(-1.5, 1.5);
+}
+
+fn save_on_key(keys: Res<ButtonInput<KeyCode>>, mut term: ResMut<Terminal>) {
+    if keys.just_pressed(KeyCode::F5) {
+        term.save_log();
+    }
+}
+
+fn variant(shape: Shape) -> u8 {
+    match shape {
+        Shape::Prop => VARIANT_PROP,
+        Shape::Debris => VARIANT_DEBRIS,
+        Shape::Avatar => VARIANT_AVATAR,
+    }
+}
+
+fn sync_scene(
+    mut commands: Commands,
+    mut term: ResMut<Terminal>,
+    mut sync: ResMut<SceneSync>,
+    palette: Res<Palette>,
+    mut interps: Query<&mut Interp>,
+) {
+    if !term.fresh {
+        return;
+    }
+    term.fresh = false;
+    let Some(p) = term.cur.as_ref() else { return };
+    let cube = palette.cube.clone();
+    let mat =
+        |m: seed_core::MaterialId, variant: u8| palette.mats[&(u16::from(m), variant)].clone();
+
+    let same_geometry = sync
+        .geometry_key
+        .as_ref()
+        .is_some_and(|(s, w)| *s == p.statics && *w == p.walls);
+    if !same_geometry {
+        for e in sync.geometry.drain(..) {
+            commands.entity(e).despawn();
+        }
+        // Panels are drawn 2 cm smaller than their canonical box so the breakable grid shows.
+        let mut boxes: Vec<(seed_core::Aabb, seed_core::MaterialId, f32)> = p
+            .statics
+            .iter()
+            .map(|s| (s.aabb, s.material, 0.0))
+            .collect();
+        for w in &p.walls {
+            boxes.extend(
+                (0..w.panels.len())
+                    .filter(|&i| w.panels[i] == PanelState::Opaque)
+                    .map(|i| (w.panel_aabb(i), w.material, 0.01)),
+            );
+        }
+        for (aabb, m, inset) in boxes {
+            let (min, max) = (
+                v(aabb.min) + Vec3::splat(inset),
+                v(aabb.max) - Vec3::splat(inset),
+            );
+            let e = commands
+                .spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(mat(m, VARIANT_STATIC)),
+                    Transform::from_translation((min + max) / 2.0).with_scale(max - min),
+                ))
+                .id();
+            sync.geometry.push(e);
+        }
+        sync.geometry_key = Some((p.statics.clone(), p.walls.clone()));
+    }
+
+    let mut present = BTreeSet::new();
+    for b in p.bodies.iter().filter(|b| Some(b.id) != p.me) {
+        present.insert(b.id);
+        let pos = v(b.pos);
+        match sync
+            .bodies
+            .get(&b.id)
+            .and_then(|&e| interps.get_mut(e).ok())
+        {
+            Some(mut i) => {
+                i.prev = i.cur;
+                i.cur = pos;
+            }
+            None => {
+                let e = commands
+                    .spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(mat(b.material, variant(b.shape))),
+                        Transform::from_translation(pos).with_scale(v(b.half) * 2.0),
+                        Interp {
+                            prev: pos,
+                            cur: pos,
+                        },
+                    ))
+                    .id();
+                sync.bodies.insert(b.id, e);
+            }
+        }
+    }
+    let gone: Vec<EntityId> = sync
+        .bodies
+        .keys()
+        .filter(|id| !present.contains(id))
+        .copied()
+        .collect();
+    for id in gone {
+        if let Some(e) = sync.bodies.remove(&id) {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+fn interpolate(clock: Res<Time<FixedClock>>, mut q: Query<(&Interp, &mut Transform)>) {
+    let a = clock.overstep_fraction();
+    for (i, mut t) in &mut q {
+        t.translation = i.prev.lerp(i.cur, a);
+    }
+}
+
+fn place_camera(
+    clock: Res<Time<FixedClock>>,
+    term: Res<Terminal>,
+    look: Res<Look>,
+    mut cam: Query<&mut Transform, With<Eye>>,
+) {
+    let Ok(mut t) = cam.single_mut() else { return };
+    if let Some(cur) = &term.cur {
+        let cur_eye = v(cur.eye);
+        let prev_eye = term.prev.as_ref().map(|p| v(p.eye)).unwrap_or(cur_eye);
+        t.translation = prev_eye.lerp(cur_eye, clock.overstep_fraction());
+    }
+    t.rotation = Quat::from_euler(EulerRot::YXZ, look.yaw, look.pitch, 0.0);
+}
+
+fn update_hud(term: Res<Terminal>, mut hud: Query<&mut Text, With<Hud>>) {
+    let Ok(mut text) = hud.single_mut() else {
+        return;
+    };
+    let Some(p) = &term.cur else { return };
+    let open: usize = p.walls.iter().map(|w| w.open_rects().count()).sum();
+    let others = p.bodies.iter().filter(|b| b.cell != p.cell).count();
+    text.0 = format!(
+        "THE SEED  link-start (local kernel)\n\
+         tick {}   cell {}   state_root {}\n\
+         bodies in view {}   from other cells {}   open portals {}   emissions {}\n\
+         WASD walk  Shift sprint  Space jump  LMB shove  RMB grip  F5 save log  click: capture mouse  Esc: release\n{}",
+        p.tick,
+        p.cell.0,
+        term.link.state_root().short(),
+        p.bodies.len().saturating_sub(1),
+        others,
+        open,
+        p.emissions.len(),
+        term.status
+    );
+}
+
+fn autopilot_finish(
+    mut commands: Commands,
+    mut term: ResMut<Terminal>,
+    mut exit: EventWriter<AppExit>,
+) {
+    if !term.done || term.opts.autopilot.is_none() {
+        return;
+    }
+    term.exit_in = term.exit_in.saturating_sub(1);
+    if term.exit_in == 30 {
+        if let Some(path) = term.opts.screenshot.clone() {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
+        }
+    }
+    if term.exit_in == 0 {
+        exit.write(AppExit::Success);
+    }
+}

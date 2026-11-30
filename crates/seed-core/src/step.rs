@@ -5,9 +5,11 @@
 
 use crate::fracture::{self, FractureEvent};
 use crate::laws;
+use crate::motor::{self, MotorIntent};
 use crate::physics::{self, Collider, ColliderSource, Impact, Other};
+use crate::world::BodyKind;
 use crate::world::{Body, PanelState, Universe};
-use crate::{CellId, EntityId, Fixed, Vec3, WallId};
+use crate::{CellId, EntityId, Fixed, MaterialId, PlayerId, Vec3, WallId};
 use std::collections::BTreeMap;
 
 /// A body that crossed a portal: removed from `from`, inserted into `to` in the same tick.
@@ -43,8 +45,26 @@ struct PanelHit {
 }
 
 impl Universe {
-    /// Advance every cell by one tick.
-    pub fn step(&mut self) -> StepReport {
+    /// Place a new avatar body for `player`. Spawning belongs to the world's host (generator,
+    /// Fabric handshake), never to a player's motor input.
+    pub fn spawn_avatar(&mut self, player: PlayerId, cell: CellId, pos: Vec3) -> Option<EntityId> {
+        let [hx, hy, hz] = laws::AVATAR_HALF_MM;
+        let half = Vec3::from_mm(hx, hy, hz);
+        let pos = Vec3::new(pos.x, pos.y.max(half.y + Fixed::from_milli(2)), pos.z);
+        let c = self.cells.get_mut(&cell)?;
+        Some(c.spawn(
+            BodyKind::Avatar(player),
+            MaterialId::FLESH,
+            laws::AVATAR_MASS_GRAMS,
+            half,
+            pos,
+            Vec3::ZERO,
+        ))
+    }
+
+    /// Advance every cell by one tick. `intents` holds at most one motor intent per player
+    /// (`MAX_MOTOR_FRAMES_PER_PLAYER_PER_TICK`); players without an avatar are ignored.
+    pub fn step(&mut self, intents: &BTreeMap<PlayerId, MotorIntent>) -> StepReport {
         self.tick += 1;
         let mut report = StepReport::default();
         let mut panel_hits: BTreeMap<(WallId, usize), PanelHit> = BTreeMap::new();
@@ -52,6 +72,13 @@ impl Universe {
 
         let walls = &self.walls;
         for (&cid, cell) in self.cells.iter_mut() {
+            for i in 0..cell.bodies.len() {
+                if let BodyKind::Avatar(p) = cell.bodies[i].kind {
+                    if let Some(intent) = intents.get(&p) {
+                        motor::apply_intent(cell, i, intent);
+                    }
+                }
+            }
             let mut colliders: Vec<Collider> = cell.statics.iter().map(Collider::from).collect();
             for w in walls.values().filter(|w| w.touches(cid)) {
                 for (i, p) in w.panels.iter().enumerate() {

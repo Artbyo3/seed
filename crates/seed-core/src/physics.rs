@@ -129,7 +129,8 @@ fn resolve_static(
     }
     if axis == Axis::Y && n.is_positive() {
         b.supported = true;
-        if first_pass {
+        // Avatars brake with their legs (motor law) instead of sliding friction.
+        if first_pass && !b.is_avatar() {
             let keep = friction_keep(b.material, c.material);
             b.vel.x = b.vel.x * keep;
             b.vel.z = b.vel.z * keep;

@@ -7,3 +7,9 @@ rust-version.workspace = true
 
 [dependencies]
 seed-core.workspace = true
+seed-crypto.workspace = true
+seed-chain.workspace = true
+seed-format.workspace = true
+seed-gen.workspace = true
+bevy = "0.16"
+getrandom = "0.3"

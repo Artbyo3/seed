@@ -66,7 +66,7 @@ fn ten_kg_panel_fractures_into_exact_portal_and_conserves_mass() {
 
     let mut fractured = None;
     for _ in 0..30 {
-        if let Some(f) = u.step().fractures.into_iter().next() {
+        if let Some(f) = u.step(&Default::default()).fractures.into_iter().next() {
             fractured = Some(f);
             break;
         }
@@ -109,7 +109,7 @@ fn walking_speed_does_not_break_the_wall_and_body_cannot_pass() {
     let mut u = ten_kg_wall();
     let id = fire_iron_block(&mut u, 10_000); // 200 N·s, under the 300 N·s threshold
     for _ in 0..120 {
-        assert!(u.step().fractures.is_empty());
+        assert!(u.step(&Default::default()).fractures.is_empty());
     }
     assert_eq!(u.walls[&WallId(0)].panels[0], PanelState::Opaque);
     assert_eq!(u.locate(id), Some(CellId(0)));
@@ -123,7 +123,12 @@ fn body_crosses_open_portal_atomically() {
     let mut transfers = Vec::new();
     let mut nudged = false;
     for t in 0..240 {
-        transfers.extend(u.step().transfers.into_iter().filter(|t| t.entity.id == id));
+        transfers.extend(
+            u.step(&Default::default())
+                .transfers
+                .into_iter()
+                .filter(|t| t.entity.id == id),
+        );
         let owners = u.cells.values().filter(|c| c.body(id).is_some()).count();
         assert_eq!(
             owners, 1,
@@ -174,7 +179,7 @@ fn fracture_depth_is_capped() {
         }
         let mut next = Vec::new();
         for _ in 0..20 {
-            for f in u.step().fractures {
+            for f in u.step(&Default::default()).fractures {
                 if let FractureEvent::Body { fragments, .. } = f {
                     next.extend(fragments);
                 }

@@ -71,7 +71,7 @@ pub fn twin_rooms_smash() -> Universe {
 
 pub fn run(mut u: Universe, ticks: u64) -> Universe {
     for _ in 0..ticks {
-        let _ = u.step();
+        let _ = u.step(&Default::default());
     }
     u
 }

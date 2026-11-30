@@ -21,8 +21,8 @@ Read the full engineering specification before contributing or building:
 
 - [x] **M0** — Workspace & cross-platform determinism foundation (`x86_64` ↔ `aarch64`)
 - [x] **M1** — Float-free Seed v0, Laws v0 & twin-room cell generator
-- [ ] **M2** — Desktop Nerve Terminal & muscle-force fracture
-- [ ] **M3** — Per-cell event chain, checkpoints & Merkle desync forensics
+- [x] **M2** — Desktop Nerve Terminal & muscle-force fracture
+- [x] **M3** — Per-cell event chain, checkpoints & Merkle desync forensics
 - [ ] **M4** — The Nerve Boundary proof (2 players + neutral Fabric witness)
 - [ ] **M5 / M6** — PC VR (OpenXR) & Meta Quest standalone
 - [ ] **M7** — `seed-forge` offline AI seed recipe CLI
