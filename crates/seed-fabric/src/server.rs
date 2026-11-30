@@ -83,20 +83,7 @@ pub async fn start(cfg: FabricConfig, addr: SocketAddr) -> Result<FabricHandle, 
         tamper_next: false,
     }));
 
-    let endpoint = wire::server_endpoint(addr)?;
-    let local = endpoint.local_addr().map_err(|e| e.to_string())?;
-
-    let n = node.clone();
-    tokio::spawn(async move {
-        while let Some(incoming) = endpoint.accept().await {
-            let n = n.clone();
-            tokio::spawn(async move {
-                if let Err(e) = serve(incoming, n).await {
-                    eprintln!("fabric: connection ended: {e}");
-                }
-            });
-        }
-    });
+    let local = listen(node.clone(), addr)?;
 
     let n = node.clone();
     let period = Duration::from_micros(1_000_000 / cfg.tick_hz.max(1));
@@ -199,8 +186,51 @@ impl Node {
         self.producer.sign(&mut lie);
         lie
     }
+}
 
-    /// Open a session for a newly joined player and queue their avatar's spawn for the next tick.
+/// What a terminal's QUIC session needs from whatever keeps the world: one neutral node, or a
+/// gateway into a mesh of them.
+pub(crate) trait Host: Send + 'static {
+    /// The key that answers each terminal's challenge.
+    fn identity(&self) -> &Keypair;
+    /// Open a session for a newly joined player; their avatar spawns on a coming tick.
+    fn register(
+        &mut self,
+        player: PlayerId,
+        pubkey: seed_crypto::VersionedPublicKey,
+        nonce: u64,
+        anchor: Option<String>,
+        tx: mpsc::UnboundedSender<ServerMsg>,
+    ) -> Result<(), String>;
+    /// Queue one motor frame from `player`, or say why not.
+    fn admit(&mut self, player: PlayerId, f: MotorFrame) -> Result<(), String>;
+    /// Development switch: the node keeping `player`'s cell signs one dishonest block.
+    fn tamper(&mut self, player: PlayerId);
+    fn leave(&mut self, player: PlayerId);
+}
+
+/// Accept terminals on `addr` and serve each one against `host`.
+pub(crate) fn listen<H: Host>(host: Arc<Mutex<H>>, addr: SocketAddr) -> Result<SocketAddr, String> {
+    let endpoint = wire::server_endpoint(addr)?;
+    let local = endpoint.local_addr().map_err(|e| e.to_string())?;
+    tokio::spawn(async move {
+        while let Some(incoming) = endpoint.accept().await {
+            let host = host.clone();
+            tokio::spawn(async move {
+                if let Err(e) = serve(incoming, host).await {
+                    eprintln!("fabric: connection ended: {e}");
+                }
+            });
+        }
+    });
+    Ok(local)
+}
+
+impl Host for Node {
+    fn identity(&self) -> &Keypair {
+        &self.keypair
+    }
+
     fn register(
         &mut self,
         player: PlayerId,
@@ -240,7 +270,6 @@ impl Node {
         Ok(())
     }
 
-    /// Admit one motor frame into the player's queue, or say why not.
     fn admit(&mut self, player: PlayerId, f: MotorFrame) -> Result<(), String> {
         if f.player != player {
             return Err("frame signed for another player".into());
@@ -253,9 +282,17 @@ impl Node {
         self.queues.entry(player).or_default().push_back(f);
         Ok(())
     }
+
+    fn tamper(&mut self, _player: PlayerId) {
+        self.tamper_next = true;
+    }
+
+    fn leave(&mut self, player: PlayerId) {
+        self.clients.remove(&player);
+    }
 }
 
-async fn serve(incoming: quinn::Incoming, node: Arc<Mutex<Node>>) -> Result<(), String> {
+async fn serve<H: Host>(incoming: quinn::Incoming, node: Arc<Mutex<H>>) -> Result<(), String> {
     let conn = incoming.await.map_err(|e| e.to_string())?;
     let (mut send, mut recv) = conn.accept_bi().await.map_err(|e| e.to_string())?;
 
@@ -270,9 +307,9 @@ async fn serve(incoming: quinn::Incoming, node: Arc<Mutex<Node>>) -> Result<(), 
         let n = node.lock().unwrap();
         ServerMsg::Challenge {
             nonce,
-            fabric_key: n.keypair.public().clone(),
+            fabric_key: n.identity().public().clone(),
             fabric_sig: n
-                .keypair
+                .identity()
                 .sign(CHALLENGE_DOMAIN, &wire::handshake_bytes(nonce, player)),
         }
     };
@@ -335,7 +372,7 @@ async fn serve(incoming: quinn::Incoming, node: Arc<Mutex<Node>>) -> Result<(), 
                     let _ = tx.send(ServerMsg::Rejected { tick, reason });
                 }
             }
-            ClientMsg::DebugTamperNextBlock => n.tamper_next = true,
+            ClientMsg::DebugTamperNextBlock => n.tamper(player),
             other => {
                 let _ = tx.send(ServerMsg::Rejected {
                     tick: 0,
@@ -344,7 +381,7 @@ async fn serve(incoming: quinn::Incoming, node: Arc<Mutex<Node>>) -> Result<(), 
             }
         }
     };
-    node.lock().unwrap().clients.remove(&player);
+    node.lock().unwrap().leave(player);
     writer.abort();
     result
 }

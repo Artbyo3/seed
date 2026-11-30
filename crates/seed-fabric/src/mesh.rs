@@ -357,12 +357,9 @@ impl Mesh {
         self.perceptions.get(&player)
     }
 
-    /// The world root, composed from each cell's sequencer replica.
+    /// The world root, composed from every cell's committed root.
     pub fn state_root(&self) -> Hash32 {
-        state_root_of(
-            self.tick,
-            self.seats.keys().map(|&c| self.replica_roots(c)[0].1),
-        )
+        state_root_of(self.tick, self.tips.values().map(|&(_, root)| root))
     }
 
     /// Every seated member's root for `cell`, sequencer first.
