@@ -46,9 +46,32 @@ pub fn stacked_boxes() -> Universe {
     u
 }
 
+pub const TWIN_ROOMS_JSON: &str = include_str!("../../../seeds/twin_rooms_v0.json");
+
+/// M1: the twin-rooms seed grown into its cell graph.
+pub fn twin_rooms() -> Universe {
+    let seed = seed_format::Seed::from_json(TWIN_ROOMS_JSON).expect("example seed is valid");
+    seed_gen::grow(&seed).expect("example seed grows").universe
+}
+
+/// M1: an iron block thrown at the wall in the twin rooms, fracturing a panel into debris.
+pub fn twin_rooms_smash() -> Universe {
+    let mut u = twin_rooms();
+    let c0 = u.cells.get_mut(&CellId(0)).unwrap();
+    c0.spawn(
+        BodyKind::Prop,
+        MaterialId::IRON,
+        108_800,
+        Vec3::from_mm(120, 120, 120),
+        Vec3::from_mm(-1_500, 1_500, 500),
+        Vec3::from_mm(15_000, 2_000, 0),
+    );
+    u
+}
+
 pub fn run(mut u: Universe, ticks: u64) -> Universe {
     for _ in 0..ticks {
-        u.step();
+        let _ = u.step();
     }
     u
 }

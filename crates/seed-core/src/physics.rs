@@ -84,14 +84,36 @@ fn friction_keep(a: MaterialId, b: MaterialId) -> Fixed {
     Fixed::from_ratio(10_000 - bps, 10_000)
 }
 
-fn resolve_static(b: &mut Body, c: &Collider, first_pass: bool, impacts: &mut Vec<Impact>) {
+/// Push `b` out of static matter. `start` is where the body was at the start of the tick: the
+/// body leaves along an axis it was separated on and back toward the side it came from, so
+/// a fast body cannot be pushed out the far side of a wall.
+fn resolve_static(
+    b: &mut Body,
+    start: Vec3,
+    c: &Collider,
+    first_pass: bool,
+    impacts: &mut Vec<Impact>,
+) {
     let ov = b.aabb().overlap(&c.aabb);
     if !overlapping(ov) {
         return;
     }
-    let axis = min_axis(ov);
-    let n = sign_of(b.pos.get(axis) >= c.aabb.center().get(axis));
-    b.pos.set(axis, b.pos.get(axis) + ov.get(axis) * n);
+    let was = Aabb::from_center_half(start, b.half).overlap(&c.aabb);
+    let separated: Vec<Axis> = Axis::ALL
+        .into_iter()
+        .filter(|&a| !was.get(a).is_positive())
+        .collect();
+    let (axis, side_ref) = match separated.into_iter().min_by_key(|&a| ov.get(a)) {
+        Some(a) => (a, start),
+        None => (min_axis(ov), b.pos),
+    };
+    let n = sign_of(side_ref.get(axis) >= c.aabb.center().get(axis));
+    let exit = if n.is_positive() {
+        c.aabb.max.get(axis) - b.aabb().min.get(axis)
+    } else {
+        b.aabb().max.get(axis) - c.aabb.min.get(axis)
+    };
+    b.pos.set(axis, b.pos.get(axis) + exit * n);
     let vn = b.vel.get(axis) * n;
     if vn.is_negative() {
         let vel_before = b.vel;
@@ -228,9 +250,9 @@ pub fn step_bodies(bodies: &mut [Body], colliders: &[Collider]) -> Vec<Impact> {
     let mut impacts = Vec::new();
     let mut order: Vec<usize> = (0..bodies.len()).collect();
     for pass in 0..laws::SOLVER_ITERATIONS {
-        for b in bodies.iter_mut().filter(|b| !b.sleeping) {
+        for (b, &s) in bodies.iter_mut().zip(&start).filter(|(b, _)| !b.sleeping) {
             for c in colliders {
-                resolve_static(b, c, pass == 0, &mut impacts);
+                resolve_static(b, s, c, pass == 0, &mut impacts);
             }
         }
         // Sweep and prune along x.

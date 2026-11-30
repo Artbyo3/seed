@@ -15,6 +15,9 @@ pub const SOLVER_ITERATIONS: usize = 4;
 /// Per-axis speed cap. 20 m/s moves 0.33 m per tick, less than any wall is thick, so nothing
 /// tunnels through matter.
 pub const MAX_SPEED: Fixed = Fixed::from_int(20);
+/// Thinnest legal static wall. Thicker than one tick of travel at `MAX_SPEED`, so no body can
+/// skip over a wall between ticks.
+pub const MIN_WALL_THICKNESS_MM: i64 = 350;
 /// Bodies that move less than this per tick (squared, m²; 0.5 mm) for `SLEEP_TICKS` while
 /// supported go to sleep. Displacement, not velocity: resting contact leaves residual velocity.
 pub const SLEEP_DISPLACEMENT_SQ: Fixed = Fixed::from_ratio(1, 4_000_000);
@@ -42,6 +45,18 @@ pub const MAX_JUMP_IMPULSE: Fixed = Fixed::from_int(320);
 pub const ARM_REACH: Fixed = Fixed::from_milli(900);
 /// Peak hand push force (N).
 pub const MAX_HAND_FORCE: Fixed = Fixed::from_int(600);
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn speed_cap_cannot_tunnel_through_the_thinnest_wall() {
+        let per_tick_mm = (super::MAX_SPEED * super::DT).to_milli();
+        assert!(
+            per_tick_mm < super::MIN_WALL_THICKNESS_MM,
+            "{per_tick_mm} mm/tick"
+        );
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u16", into = "u16")]

@@ -3,6 +3,7 @@
 //! No floats, no `HashMap`, no clocks, no threads. Same state + same inputs = same bits everywhere.
 
 pub mod fixed;
+pub mod fracture;
 pub mod hash;
 pub mod ids;
 pub mod laws;
@@ -17,5 +18,6 @@ pub use hash::Hash32;
 pub use ids::{CellId, EntityId, PlayerId, WallId};
 pub use laws::MaterialId;
 pub use prng::Prng;
+pub use step::{StepReport, Transfer, WallStress};
 pub use vec::{Aabb, Axis, Vec2, Vec3};
 pub use world::{Body, BodyKind, Cell, IntRect, PanelState, StaticBox, Universe, Wall};

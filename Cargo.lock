@@ -283,6 +283,8 @@ name = "seed-determinism"
 version = "0.1.0"
 dependencies = [
  "seed-core",
+ "seed-format",
+ "seed-gen",
 ]
 
 [[package]]

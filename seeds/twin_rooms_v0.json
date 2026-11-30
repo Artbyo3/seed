@@ -1,0 +1,22 @@
+{
+  "format": "seed/0",
+  "name": "Twin Stone Rooms",
+  "rng_seed": 8829137741,
+  "laws": "laws/0",
+  "generator": "gen/twin-rooms/0",
+  "params": {
+    "room_width_mm": 8000,
+    "room_depth_mm": 8000,
+    "room_height_mm": 4000,
+    "wall_thickness_mm": 400,
+    "wall_grid": [4, 4],
+    "style_hint": "torchlit weathered stone watchtower"
+  },
+  "materials": ["concrete", "stone", "wood", "iron"],
+  "anchors": [
+    { "id": "room_a_spawn", "cell": 0, "pos_mm": [-3000, 1000, 0] },
+    { "id": "room_b_spawn", "cell": 1, "pos_mm": [3000, 1000, 0] }
+  ],
+  "parent": null,
+  "checkpoint": null
+}

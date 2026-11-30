@@ -1,5 +1,13 @@
-//! Prints the M0 determinism report. Diff this output across machines.
+//! Prints every determinism scenario's report. Diff this output across machines.
+use seed_determinism::*;
+
 fn main() {
-    let u = seed_determinism::run(seed_determinism::stacked_boxes(), 10_000);
-    print!("{}", seed_determinism::report(&u));
+    for (name, u) in [
+        ("m0_stacked_boxes", run(stacked_boxes(), 10_000)),
+        ("m1_twin_rooms_grown", twin_rooms()),
+        ("m1_twin_rooms_smash", run(twin_rooms_smash(), 1_200)),
+    ] {
+        println!("== {name}");
+        print!("{}", report(&u));
+    }
 }
