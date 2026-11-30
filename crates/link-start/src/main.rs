@@ -189,8 +189,9 @@ fn leaf(solo: bool, vr: bool) {
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     let mut key_seed = [0u8; 32];
     getrandom::fill(&mut key_seed).expect("OS randomness for the node key");
+    let leaf = seed_format::Seed::from_json(LEAF_JSON).expect("the Leaf recipe is valid");
     let config = seed_fabric::FabricConfig {
-        seed_json: LEAF_JSON.into(),
+        world: seed_gen::grow(&leaf).expect("the Leaf recipe grows"),
         key_seed,
         tick_hz: 60,
     };
@@ -244,13 +245,14 @@ fn swarm(args: &[String], vr: bool, headless: bool) {
         }
         None => HALL_JSON.into(),
     };
+    let seed = seed_format::Seed::from_json(&seed_json).unwrap_or_else(|e| panic!("{e}"));
     let mut key_seed = [0u8; 32];
     getrandom::fill(&mut key_seed).expect("OS randomness for the node keys");
     let chaos = !flag("--no-chaos");
     let config = seed_fabric::SwarmConfig {
-        seed_json,
+        world: seed_gen::grow(&seed).unwrap_or_else(|e| panic!("{e}")),
         nodes: num("--nodes", 8) as usize,
-        bots: num("--bots", 30) as usize,
+        bots: seed_gen::spread(&seed, num("--bots", 30) as usize),
         epoch_ticks: 600,
         key_seed,
         chaos: chaos.then_some((20 * 60, 40 * 60)),
@@ -341,7 +343,9 @@ fn swarm(args: &[String], vr: bool, headless: bool) {
 fn replay(path: &str) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
     let log = seed_chain::MotorLog::from_bytes(&bytes)?;
-    let u = log.replay()?;
+    let seed = seed_format::Seed::from_json(&log.seed_json).map_err(|e| e.to_string())?;
+    let world = seed_gen::grow(&seed).map_err(|e| e.to_string())?;
+    let u = log.replay(&world)?;
     println!("replayed {} ticks", log.inputs.len());
     println!("tick {} state_root {}", u.tick, u.state_root());
     Ok(())

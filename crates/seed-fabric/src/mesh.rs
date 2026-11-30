@@ -47,7 +47,7 @@ pub enum NodeFault {
 }
 
 pub struct MeshConfig {
-    pub seed_json: String,
+    pub world: seed_format::WorldImage,
     pub nodes: usize,
     /// Committees rotate at every multiple of this many ticks (a checkpoint).
     pub epoch_ticks: u64,
@@ -216,15 +216,15 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn new(cfg: MeshConfig) -> Result<Mesh, String> {
-        let seed = seed_format::Seed::from_json(&cfg.seed_json).map_err(|e| e.to_string())?;
-        let grown = seed_gen::grow(&seed).map_err(|e| e.to_string())?;
+        let world = cfg.world;
+        world.check_laws()?;
         if cfg.nodes < crate::committee::COMMITTEE_SIZE + 1 {
             return Err(format!(
                 "a mesh needs at least {} nodes so a lost member can be replaced",
                 crate::committee::COMMITTEE_SIZE + 1
             ));
         }
-        let u = grown.universe;
+        let u = world.universe;
         let nodes: BTreeMap<NodeId, FabricNode> = (0..cfg.nodes as u32)
             .map(|i| {
                 let k = hash_canonical("the-seed mesh node key v0", &(cfg.key_seed, i));
@@ -240,7 +240,7 @@ impl Mesh {
             })
             .collect();
         let ranking = RankedCommittees {
-            seed: seed.hash(),
+            seed: world.origin,
             eligible: nodes.keys().copied().collect(),
         };
         let mut mesh = Mesh {
@@ -263,7 +263,7 @@ impl Mesh {
             epoch: 0,
             epoch_ticks: cfg.epoch_ticks.max(1),
             tick: u.tick,
-            anchors: grown.anchors,
+            anchors: world.anchors,
             directory: BTreeMap::new(),
             tips: BTreeMap::new(),
             blocks: BTreeMap::new(),
@@ -276,7 +276,7 @@ impl Mesh {
                 cell,
                 shard: u.shard(cell),
                 sessions: Default::default(),
-                tip: hash_canonical("the-seed cell genesis v0", &(seed.hash(), cell)),
+                tip: hash_canonical("the-seed cell genesis v0", &(world.origin, cell)),
             };
             mesh.tips
                 .insert(cell, (witness.tip, witness.shard.cell_root(cell)));

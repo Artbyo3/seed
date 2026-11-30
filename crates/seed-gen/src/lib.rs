@@ -1,4 +1,5 @@
-//! seed-gen: pure deterministic generators, `Seed -> Universe`.
+//! seed-gen: pure deterministic generators, `Seed -> WorldImage`. Userspace: the kernel boots the
+//! image and never calls a generator.
 //!
 //! Generators are versioned like laws. `gen/twin-rooms/0`, `gen/leaf/0` and `gen/hall/0` must
 //! never change their output; a different layout is a new version.
@@ -8,17 +9,10 @@ use seed_core::{
     Aabb, BodyKind, Cell, CellId, MaterialId, PanelState, Prng, StaticBox, Universe, Vec3, Wall,
     WallId,
 };
-use seed_format::{CellSpan, Seed, SeedError, GEN_HALL, GEN_LEAF, GEN_TWIN_ROOMS};
-use std::collections::BTreeMap;
+use seed_format::{CellSpan, Seed, SeedError, WorldImage, GEN_HALL, GEN_LEAF, GEN_TWIN_ROOMS};
 
-/// A grown world: canonical state plus named spawn anchors.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Grown {
-    pub universe: Universe,
-    pub anchors: BTreeMap<String, (CellId, Vec3)>,
-}
-
-pub fn grow(seed: &Seed) -> Result<Grown, SeedError> {
+/// Grow a recipe into the world image the kernel boots.
+pub fn grow(seed: &Seed) -> Result<WorldImage, SeedError> {
     seed.validate()?;
     let universe = match seed.generator.as_str() {
         GEN_TWIN_ROOMS => twin_rooms_v0(seed),
@@ -34,7 +28,29 @@ pub fn grow(seed: &Seed) -> Result<Grown, SeedError> {
             (a.id.clone(), (CellId(a.cell), pos))
         })
         .collect();
-    Ok(Grown { universe, anchors })
+    Ok(WorldImage {
+        name: seed.name.clone(),
+        laws: seed.laws.clone(),
+        origin: seed.hash(),
+        universe,
+        anchors,
+    })
+}
+
+/// Standing spots for `n` players spread over every room of `seed`'s layout, two abreast down
+/// the middle, for swarms and tests that need many players at once.
+pub fn spread(seed: &Seed, n: usize) -> Vec<(CellId, Vec3)> {
+    let spans = seed.cell_spans();
+    (0..n)
+        .map(|i| {
+            let cell = i % spans.len();
+            let slot = (i / spans.len()) as i64;
+            let s = spans[cell];
+            let x = (s.x0 + 1_500 + slot * 1_300).min(s.x1 - 800);
+            let z = if i % 2 == 0 { -500 } else { 500 };
+            (CellId(cell as u32), Vec3::from_mm(x, 1_000, z))
+        })
+        .collect()
 }
 
 /// Envelope (outer walls, floor, ceiling) thickness.

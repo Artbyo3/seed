@@ -11,4 +11,6 @@ seed-crypto.workspace = true
 seed-format.workspace = true
 postcard = { version = "1", features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
 seed-gen.workspace = true

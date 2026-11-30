@@ -21,7 +21,7 @@ it may change.
 
 | Input | Who sends it | Today |
 |---|---|---|
-| **World image**: the starting state of a world | the world's creator | a `seed/0` recipe grown by a generator (`seed-format`, `seed-gen`) |
+| **World image**: the starting state of a world | the world's creator | `seed_format::WorldImage`, made today by growing a `seed/0` recipe with `seed-gen` |
 | **Motor frame**: the only way a player acts | the player, signed with their key | `seed_chain::MotorFrame`: walk, jump, hands, grip, clamped to muscle limits |
 | **Spawn**: a player's body enters the world | the host, at the player's request | `seed_chain::Spawn`, opening the player's motor session |
 | **Rule module**: a world's own rules | the world's creator | not built yet (`LawModule`) |
@@ -66,10 +66,16 @@ their body.
 
 ## Moving out of the kernel
 
+Done: **generators.** The kernel boots a `WorldImage` and never calls a generator;
+`kernel_crates_never_call_a_generator` in `tests/determinism` keeps it that way. The
+`seed-fabric` binary, which grows a recipe file before booting it, is userspace glue behind the
+crate's default `node` feature.
+
 Policy that still lives in the kernel, and where it goes:
 
-1. **Generators.** `seed-chain` and `seed-fabric` call `seed-gen` by generator name. The kernel
-   should boot from a world image instead, so generators become ordinary userspace programs.
+1. **Recipe layouts.** `seed-format` still holds the `seed/0` recipe format, including each
+   generator's room layout (`cell_spans`) and checks. That is generator knowledge; it moves to
+   `seed-gen`, leaving `seed-format` with the world image and checkpoint formats.
 2. **The avatar body.** Its mass, size and muscle strength are `laws/0` constants. They become a
    body table in the world image, with today's values as the `laws/0` defaults.
 3. **Materials.** Concrete, stone, wood, iron and flesh are a fixed table in `laws/0`. They become a

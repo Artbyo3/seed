@@ -75,10 +75,17 @@ impl MotorLog {
         postcard::from_bytes(b).map_err(|e| format!("motor log decode: {e}"))
     }
 
-    /// Grow the seed and apply every input in order.
-    pub fn replay(&self) -> Result<Universe, String> {
+    /// Apply every input in order to `world`, which must be the world this log's seed grows.
+    pub fn replay(&self, world: &seed_format::WorldImage) -> Result<Universe, String> {
         let seed = seed_format::Seed::from_json(&self.seed_json).map_err(|e| e.to_string())?;
-        let mut u = seed_gen::grow(&seed).map_err(|e| e.to_string())?.universe;
+        if seed.hash() != world.origin {
+            return Err(format!(
+                "this log was recorded in \"{}\", not \"{}\"",
+                seed.name, world.name
+            ));
+        }
+        world.check_laws()?;
+        let mut u = world.universe.clone();
         for input in &self.inputs {
             apply_tick(&mut u, input);
         }

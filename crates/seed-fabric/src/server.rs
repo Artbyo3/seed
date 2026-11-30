@@ -33,7 +33,7 @@ struct Node {
 }
 
 pub struct FabricConfig {
-    pub seed_json: String,
+    pub world: seed_format::WorldImage,
     /// Secret seed of the node's ML-DSA-65 key.
     pub key_seed: [u8; 32],
     /// Ticks per second. 60 in production; tests may run faster.
@@ -57,21 +57,21 @@ impl FabricHandle {
     }
 }
 
-/// Grow the seed, bind `addr`, and run the node on the current tokio runtime.
+/// Boot `cfg.world`, bind `addr`, and run the node on the current tokio runtime.
 pub async fn start(cfg: FabricConfig, addr: SocketAddr) -> Result<FabricHandle, String> {
-    let seed = seed_format::Seed::from_json(&cfg.seed_json).map_err(|e| e.to_string())?;
-    let grown = seed_gen::grow(&seed).map_err(|e| e.to_string())?;
+    let world = cfg.world;
+    world.check_laws()?;
     let keypair = Keypair::from_seed(&cfg.key_seed);
-    let producer = Producer::new(Keypair::from_seed(&cfg.key_seed), seed.hash());
+    let producer = Producer::new(Keypair::from_seed(&cfg.key_seed), world.origin);
     let witness = Witness::new(
-        grown.universe.clone(),
-        seed.hash(),
+        world.universe.clone(),
+        world.origin,
         producer.public().clone(),
     );
     let fabric_key = producer.public().clone();
     let node = Arc::new(Mutex::new(Node {
-        universe: grown.universe,
-        anchors: grown.anchors.into_iter().collect(),
+        universe: world.universe,
+        anchors: world.anchors.into_iter().collect(),
         next_anchor: 0,
         keypair,
         producer,

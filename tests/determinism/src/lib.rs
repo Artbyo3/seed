@@ -72,7 +72,7 @@ pub fn twin_rooms_smash() -> Universe {
 pub const LEAF_JSON: &str = include_str!("../../../seeds/leaf_v0.json");
 
 /// The Leaf demo world, grown: stem, base, heart, upper, tip.
-pub fn leaf() -> seed_gen::Grown {
+pub fn leaf() -> seed_format::WorldImage {
     let seed = seed_format::Seed::from_json(LEAF_JSON).expect("leaf seed is valid");
     seed_gen::grow(&seed).expect("leaf seed grows")
 }

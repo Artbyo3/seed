@@ -1,12 +1,45 @@
-//! seed-format: the float-free `seed/0` recipe and the `seedchk/0` checkpoint.
+//! seed-format: the `WorldImage` the kernel boots, the float-free `seed/0` recipe, and the
+//! `seedchk/0` checkpoint.
 //!
 //! JSON is for authoring only. Identity is the BLAKE3 hash of the parsed struct's canonical
 //! `postcard` bytes, so whitespace and key order never change a seed's hash.
 
 use seed_core::hash::{canonical_bytes, hash_bytes, hash_canonical};
-use seed_core::{laws, Hash32, MaterialId, Universe};
+use seed_core::{laws, CellId, Hash32, MaterialId, Universe, Vec3};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt;
+
+/// The starting state of a world: what the kernel boots. A generator, an editor or an importer
+/// (all userspace) makes it; the kernel never knows how.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldImage {
+    pub name: String,
+    /// The law version the world runs under, e.g. `laws/0`.
+    pub laws: String,
+    /// What the world was made from, e.g. its recipe's hash. Every chain in the world starts
+    /// from it, so two worlds with the same state but different origins never share a chain.
+    pub origin: Hash32,
+    pub universe: Universe,
+    /// Named places players can enter at.
+    pub anchors: BTreeMap<String, (CellId, Vec3)>,
+}
+
+impl WorldImage {
+    /// Refuse a world written for laws this kernel does not have.
+    pub fn check_laws(&self) -> Result<(), String> {
+        if self.laws == laws::LAWS_ID {
+            Ok(())
+        } else {
+            Err(format!(
+                "world \"{}\" needs {}, this kernel runs {}",
+                self.name,
+                self.laws,
+                laws::LAWS_ID
+            ))
+        }
+    }
+}
 
 pub const SEED_FORMAT: &str = "seed/0";
 pub const CHECKPOINT_FORMAT: &str = "seedchk/0";

@@ -123,7 +123,8 @@ fn motor_log_replays_headlessly_to_identical_state() {
     };
     let (live, log) = session(900, script);
     let restored = MotorLog::from_bytes(&log.to_bytes()).unwrap();
-    let replayed = restored.replay().unwrap();
+    let world = seed_gen::grow(&seed_format::Seed::from_json(TWIN).unwrap()).unwrap();
+    let replayed = restored.replay(&world).unwrap();
     assert_eq!(replayed.state_root(), live.state_root());
     assert_eq!(replayed, live, "every debris position identical");
     let debris = live

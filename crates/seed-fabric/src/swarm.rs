@@ -27,9 +27,10 @@ use tokio::sync::mpsc;
 pub const TICK_BUDGET: Duration = Duration::from_micros(16_667);
 
 pub struct SwarmConfig {
-    pub seed_json: String,
+    pub world: seed_format::WorldImage,
     pub nodes: usize,
-    pub bots: usize,
+    /// Where each bot player enters the world; one bot per spot.
+    pub bots: Vec<(CellId, Vec3)>,
     pub epoch_ticks: u64,
     pub key_seed: [u8; 32],
     /// `(crash_at, dishonest_at)`: at these ticks the sequencer of the busiest cell crashes
@@ -270,29 +271,21 @@ pub struct Swarm {
 
 impl Swarm {
     pub fn new(cfg: SwarmConfig) -> Result<Swarm, String> {
-        let seed = seed_format::Seed::from_json(&cfg.seed_json).map_err(|e| e.to_string())?;
-        let spans = seed.cell_spans();
         let mut mesh = Mesh::new(MeshConfig {
-            seed_json: cfg.seed_json.clone(),
+            world: cfg.world,
             nodes: cfg.nodes,
             epoch_ticks: cfg.epoch_ticks,
             key_seed: cfg.key_seed,
         })?;
-        let mut bots = Vec::with_capacity(cfg.bots);
-        for i in 0..cfg.bots {
+        let mut bots = Vec::with_capacity(cfg.bots.len());
+        for (i, &(cell, pos)) in cfg.bots.iter().enumerate() {
             let k = hash_canonical("the-seed swarm bot key v0", &(cfg.key_seed, i as u64));
             let signer = MotorSigner::new(Keypair::from_seed(&k.0), i as u64 + 1);
-            // Bots start spread over every room, two abreast in the clear lane.
-            let cell = i % spans.len();
-            let slot = (i / spans.len()) as i64;
-            let s = spans[cell];
-            let x = (s.x0 + 1_500 + slot * 1_300).min(s.x1 - 800);
-            let z = if i % 2 == 0 { -500 } else { 500 };
             mesh.join(
                 signer.keypair().public().clone(),
                 signer.session_nonce(),
-                CellId(cell as u32),
-                Vec3::from_mm(x, 1_000, z),
+                cell,
+                pos,
             )?;
             let mut bot = Bot {
                 signer,
