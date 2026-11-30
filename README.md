@@ -24,7 +24,8 @@ Read the full engineering specification before contributing or building:
 - [x] **M2** — Desktop Nerve Terminal & muscle-force fracture
 - [x] **M3** — Per-cell event chain, checkpoints & Merkle desync forensics
 - [x] **M4** — The Nerve Boundary proof (2 players + neutral Fabric witness)
-- [ ] **M5 / M6** — PC VR (OpenXR) & Meta Quest standalone
+- [ ] **M5** — PC VR Nerve Terminal (OpenXR, Quest Link via SteamVR): code complete and compiling; awaiting the on-headset checklist below
+- [ ] **M6** — Meta Quest standalone
 - [x] **M7** — `seed-forge` offline AI seed recipe CLI (`cargo run -p seed-forge -- "a torchlit watchtower split by a cracked wall" --out seeds/forged.json`; needs `ANTHROPIC_API_KEY` or `ant auth login`)
 
 ## The Leaf demo
@@ -48,6 +49,35 @@ stem, base, heart, upper, tip. Each wall shows a different law at work:
 
 A checklist in the corner (`LEAF TOUR`) ticks itself off as you walk, shove, break walls, knock
 over the crate tower, peek into the tip, find the other player and try to cheat (F1-F4).
+
+## VR (Quest Link + SteamVR)
+
+M5 adds a PC VR Nerve Terminal behind the `vr` feature (desktop builds never need an OpenXR
+runtime). It uses `bevy_mod_openxr` 0.3, the release for Bevy 0.16. Building it compiles the
+OpenXR loader, so it needs CMake and the MSVC C++ tools; if CMake reports it cannot create the
+"Visual Studio 18 2026" generator, install CMake 4.2+ or set `CMAKE_GENERATOR="Visual Studio 17 2022"`.
+
+```sh
+cargo leaf-vr          # Fabric node + Player A in the headset + Player B in a desktop window
+cargo leaf-vr --solo   # VR on a local kernel
+```
+
+Controls (Oculus Touch): left stick walks relative to where you look (full tilt or stick click
+sprints), right stick snap-turns 30°, A jumps, grip triggers grab (released = shove on contact),
+X recenters, Y cycles the Try-to-Cheat messages. The wrist board above your left hand shows the
+cell, state root, alerts and the Leaf tour. Your hands are where your controllers are, held to arm's
+reach and stopped flat by walls; a faint ghost shows where the real controller went.
+
+Manual checklist:
+
+- [ ] Connect the Quest with Quest Link, open SteamVR, and in SteamVR Settings > OpenXR confirm
+      SteamVR is the active OpenXR runtime.
+- [ ] Run `cargo leaf-vr --solo` (solo) or `cargo leaf-vr` (VR Player A + desktop Player B).
+- [ ] Stereo view is smooth (target 90 FPS on an RTX 3060-class GPU).
+- [ ] Left stick walks, right stick snap-turns.
+- [ ] Pushing a hand into a concrete wall: the hand stops flat against it.
+- [ ] Grabbing and swinging a beam or crate into the wooden wall breaks it into debris.
+- [ ] Player B on the desktop sees Player A only after the wall breaks.
 
 ## Running it
 

@@ -2,6 +2,9 @@
 //!
 //! No simulation state lives in the ECS. The kernel steps at 60 Hz in `FixedUpdate`; rendering
 //! and head rotation run at the display rate, interpolating between the last two perceptions.
+//!
+//! The terminal core (`Terminal`, the palette, scene sync and interpolation in [`WorldView`]) is
+//! shared with the VR terminal in `vr.rs`; this file adds the desktop window, mouse/keyboard and HUD.
 
 use crate::link::Connection;
 use crate::tour::Tour;
@@ -17,29 +20,68 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Cosmetic conversion. Floats exist only here, never on the way back into the kernel except
 /// as the player's own (clamped) motor effort.
-fn f(x: Fx) -> f32 {
+pub(crate) fn f(x: Fx) -> f32 {
     x.to_bits() as f32 / 4_294_967_296.0
 }
 
-fn v(p: seed_core::Vec3) -> Vec3 {
+pub(crate) fn v(p: seed_core::Vec3) -> Vec3 {
     Vec3::new(f(p.x), f(p.y), f(p.z))
 }
 
-fn fx(x: f32) -> Fx {
+pub(crate) fn fx(x: f32) -> Fx {
     Fx::from_bits((x as f64 * 4_294_967_296.0) as i64)
 }
 
 #[derive(Resource)]
-struct Terminal {
-    conn: Connection,
-    opts: Options,
-    prev: Option<Perception>,
-    cur: Option<Perception>,
+pub(crate) struct Terminal {
+    pub(crate) conn: Connection,
+    pub(crate) opts: Options,
+    pub(crate) prev: Option<Perception>,
+    pub(crate) cur: Option<Perception>,
     fresh: bool,
     ticks: u64,
     done: bool,
     exit_in: u32,
-    tour: Option<Tour>,
+    pub(crate) tour: Option<Tour>,
+}
+
+impl Terminal {
+    pub(crate) fn new(conn: Connection, opts: Options) -> Self {
+        let networked = matches!(conn.link, crate::link::Link::Remote(_));
+        let tour = opts.tour.then(|| Tour::new(networked));
+        Terminal {
+            conn,
+            opts,
+            prev: None,
+            cur: None,
+            fresh: false,
+            ticks: 0,
+            done: false,
+            exit_in: 45,
+            tour,
+        }
+    }
+
+    /// One 60 Hz tick: send `intent` and take in whatever perception came back.
+    pub(crate) fn advance(&mut self, intent: MotorIntent) {
+        if self.done {
+            return;
+        }
+        if let Some(p) = self.conn.tick(intent) {
+            if let Some(tour) = &mut self.tour {
+                tour.observe(&p, &self.conn.notices);
+            }
+            self.prev = self.cur.take();
+            self.cur = Some(p);
+            self.fresh = true;
+        }
+        self.ticks += 1;
+        if self.opts.autopilot.is_some_and(|n| self.ticks >= n) {
+            self.done = true;
+            let path = self.opts.record.clone();
+            self.conn.save_log(&path);
+        }
+    }
 }
 
 #[derive(Resource, Default)]
@@ -49,13 +91,13 @@ struct Look {
 }
 
 #[derive(Resource)]
-struct Palette {
+pub(crate) struct Palette {
     cube: Handle<Mesh>,
     mats: BTreeMap<(u16, u8), Handle<StandardMaterial>>,
 }
 
 #[derive(Resource, Default)]
-struct SceneSync {
+pub(crate) struct SceneSync {
     bodies: BTreeMap<EntityId, Entity>,
     geometry: Vec<Entity>,
     geometry_key: Option<(Vec<seed_core::StaticBox>, Vec<seed_core::Wall>)>,
@@ -93,27 +135,15 @@ fn window(opts: &Options) -> Window {
     w
 }
 
-pub fn run(conn: Connection, opts: Options) {
-    let networked = matches!(conn.link, crate::link::Link::Remote(_));
-    let tour = opts.tour.then(|| Tour::new(networked));
-    App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(window(&opts)),
-            ..default()
-        }))
-        .insert_resource(Time::<FixedClock>::from_hz(60.0))
-        .insert_resource(Terminal {
-            conn,
-            opts,
-            prev: None,
-            cur: None,
-            fresh: false,
-            ticks: 0,
-            done: false,
-            exit_in: 45,
-            tour,
-        })
-        .init_resource::<Look>()
+/// Systems that turn perceptions into meshes. Shared by the desktop and VR terminals.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct WorldView;
+
+/// Everything both terminals need: the 60 Hz clock, the terminal, lighting, the palette, and
+/// perception-to-mesh sync with interpolation.
+pub(crate) fn add_world_view(app: &mut App, terminal: Terminal) {
+    app.insert_resource(Time::<FixedClock>::from_hz(60.0))
+        .insert_resource(terminal)
         .init_resource::<SceneSync>()
         .insert_resource(AmbientLight {
             color: Color::srgb(1.0, 0.9, 0.75),
@@ -121,26 +151,37 @@ pub fn run(conn: Connection, opts: Options) {
             ..default()
         })
         .insert_resource(ClearColor(Color::srgb(0.03, 0.03, 0.05)))
-        .add_systems(Startup, setup)
+        .add_systems(Startup, setup_world)
+        .add_systems(Update, (sync_scene, interpolate).chain().in_set(WorldView));
+}
+
+pub fn run(conn: Connection, opts: Options) {
+    let terminal = Terminal::new(conn, opts);
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(window(&terminal.opts)),
+        ..default()
+    }));
+    add_world_view(&mut app, terminal);
+    app.init_resource::<Look>()
+        .add_systems(Startup, setup_desktop)
         .add_systems(FixedUpdate, tick_kernel)
         .add_systems(
             Update,
-            (
-                capture_cursor,
-                mouse_look,
-                debug_keys,
-                sync_scene,
-                interpolate,
-                place_camera,
-                update_hud,
-                autopilot_finish,
-            )
-                .chain(),
+            (capture_cursor, mouse_look, debug_keys)
+                .chain()
+                .before(WorldView),
+        )
+        .add_systems(
+            Update,
+            (place_camera, update_hud, autopilot_finish)
+                .chain()
+                .after(WorldView),
         )
         .run();
 }
 
-fn setup(
+fn setup_world(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -175,6 +216,17 @@ fn setup(
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         mats,
     });
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 2_500.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(2.0, 6.0, 3.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+}
+
+fn setup_desktop(mut commands: Commands) {
     // The player carries a torch: a warm point light at the eye.
     let lens = Projection::Perspective(PerspectiveProjection {
         fov: 75f32.to_radians(),
@@ -198,14 +250,6 @@ fn setup(
             },
             Transform::from_xyz(0.25, 0.3, 0.0),
         ));
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 2_500.0,
-            shadows_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(2.0, 6.0, 3.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
     commands.spawn((
         Text::new(""),
         TextFont {
@@ -283,9 +327,6 @@ fn tick_kernel(
     mut look: ResMut<Look>,
     mut term: ResMut<Terminal>,
 ) {
-    if term.done {
-        return;
-    }
     let toward_wall = term.cur.as_ref().map_or(1.0, toward_nearest_wall);
     let intent = match term.opts.autopilot {
         // Stand still for a second, then sprint straight at the wall (unless holding).
@@ -296,34 +337,21 @@ fn tick_kernel(
         },
         None => intent_from_input(&keys, &buttons, &look),
     };
-    if let Some(p) = term.conn.tick(intent) {
-        if term.cur.is_none() {
-            // First perception: face the dividing wall. A sprinting autopilot looks off to the
-            // side so the screenshot shows the room.
-            let face = -toward_nearest_wall(&p) * std::f32::consts::FRAC_PI_2;
-            let side = if term.opts.autopilot.is_some() && !term.opts.hold {
-                0.55
-            } else {
-                0.0
-            };
-            *look = Look {
-                yaw: face + side,
-                pitch: -0.15,
-            };
-        }
-        let Terminal { tour, conn, .. } = &mut *term;
-        if let Some(tour) = tour {
-            tour.observe(&p, &conn.notices);
-        }
-        term.prev = term.cur.take();
-        term.cur = Some(p);
-        term.fresh = true;
-    }
-    term.ticks += 1;
-    if term.opts.autopilot.is_some_and(|n| term.ticks >= n) {
-        term.done = true;
-        let path = term.opts.record.clone();
-        term.conn.save_log(&path);
+    let first = term.cur.is_none();
+    term.advance(intent);
+    if let (true, Some(p)) = (first, &term.cur) {
+        // First perception: face the dividing wall. A sprinting autopilot looks off to the
+        // side so the screenshot shows the room.
+        let face = -toward_nearest_wall(p) * std::f32::consts::FRAC_PI_2;
+        let side = if term.opts.autopilot.is_some() && !term.opts.hold {
+            0.55
+        } else {
+            0.0
+        };
+        *look = Look {
+            yaw: face + side,
+            pitch: -0.15,
+        };
     }
 }
 

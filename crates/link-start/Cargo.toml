@@ -15,3 +15,13 @@ bevy = "0.16"
 getrandom = "0.3"
 seed-fabric.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }
+
+# OpenXR (PC VR via SteamVR / Quest Link). Off by default so desktop builds never need an
+# OpenXR runtime. bevy_mod_openxr 0.3 / bevy_mod_xr 0.3 are the releases that target Bevy 0.16.
+bevy_mod_openxr = { version = "0.3", optional = true }
+bevy_mod_xr = { version = "0.3", optional = true }
+# Same openxr as bevy_mod_openxr 0.3, for raw controller actions.
+openxr = { version = "0.19", optional = true }
+
+[features]
+vr = ["dep:bevy_mod_openxr", "dep:bevy_mod_xr", "dep:openxr"]

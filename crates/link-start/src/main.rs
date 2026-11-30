@@ -1,16 +1,22 @@
 //! link-start: the Nerve Terminal. Muscle effort out, perceptions in, pixels on screen.
 //!
 //! Usage:
-//!   link-start --leaf [--solo]                  the Leaf demo (also: `cargo leaf`)
+//!   link-start --leaf [--solo] [--vr]           the Leaf demo (also: `cargo leaf`, `cargo leaf-vr`)
 //!   link-start [--seed seeds/twin_rooms_v0.json] [--record session.motorlog]
 //!              [--autopilot TICKS --screenshot out.png] [--tour]        (local kernel)
 //!   link-start --connect 127.0.0.1:4433 [--anchor room_b_spawn] [--autopilot TICKS [--hold]]
 //!              [--tour] [--side left|right] [--title TEXT]               (Fabric over PQ-QUIC)
 //!   link-start --replay session.motorlog        (headless: prints the replayed state root)
+//!
+//!   --vr renders in a PC VR headset through OpenXR (build with `--features vr`).
 
 mod link;
 mod shell;
 mod tour;
+#[cfg(feature = "vr")]
+mod vr;
+#[cfg(any(test, feature = "vr"))]
+mod vr_input;
 
 use std::path::PathBuf;
 
@@ -56,7 +62,7 @@ fn main() {
         });
     }
     if flag("--leaf") {
-        leaf(flag("--solo"));
+        leaf(flag("--solo"), flag("--vr"));
         return;
     }
     let opts = Options {
@@ -83,7 +89,20 @@ fn main() {
             local(&seed_json)
         }
     };
-    shell::run(link::Connection::new(link), opts);
+    run_terminal(link::Connection::new(link), opts, flag("--vr"));
+}
+
+/// Open the terminal: in the headset with `vr`, otherwise in a desktop window.
+fn run_terminal(conn: link::Connection, opts: Options, vr: bool) {
+    #[cfg(feature = "vr")]
+    if vr {
+        return vr::run(conn, opts);
+    }
+    if vr {
+        eprintln!("this link-start was built without VR support: use `cargo leaf-vr`, or build with `--features vr`");
+        std::process::exit(2);
+    }
+    shell::run(conn, opts);
 }
 
 fn local(seed_json: &str) -> link::Link {
@@ -99,9 +118,10 @@ fn remote(addr: std::net::SocketAddr, anchor: Option<String>) -> link::Link {
     )
 }
 
-/// The Leaf demo. Solo: one window on a local kernel. Otherwise: a Fabric node in this process,
-/// Player A's window here, and Player B's window as a second process beside it.
-fn leaf(solo: bool) {
+/// The Leaf demo. Solo: one player on a local kernel. Otherwise: a Fabric node in this process,
+/// Player A here, and Player B as a desktop window in a second process beside it. With `vr`,
+/// Player A plays in the headset.
+fn leaf(solo: bool, vr: bool) {
     let opts = |side: Option<&str>, title: &str| Options {
         record: "session.motorlog".into(),
         autopilot: None,
@@ -112,9 +132,10 @@ fn leaf(solo: bool) {
         title: title.into(),
     };
     if solo {
-        shell::run(
+        run_terminal(
             link::Connection::new(local(LEAF_JSON)),
             opts(None, "The Seed - Leaf (solo)"),
+            vr,
         );
         return;
     }
@@ -146,9 +167,10 @@ fn leaf(solo: bool) {
         .args(["--title", "The Seed - Leaf - Player B (heart)"])
         .spawn()
         .expect("starting Player B's terminal");
-    shell::run(
+    run_terminal(
         link::Connection::new(remote(fabric.addr, Some("room_a_spawn".into()))),
         opts(Some("left"), "The Seed - Leaf - Player A (stem)"),
+        vr,
     );
     let _ = player_b.kill();
     let _ = player_b.wait();

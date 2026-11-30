@@ -1,3 +1,6 @@
 [alias]
 # The Leaf demo: `cargo leaf` (two players + Fabric) or `cargo leaf --solo`.
 leaf = "run --release -p link-start -- --leaf"
+# Leaf in a PC VR headset (Quest Link / SteamVR OpenXR): `cargo leaf-vr` puts Player A in the
+# headset and Player B in a desktop window; `cargo leaf-vr --solo` is VR on a local kernel.
+leaf-vr = "run --release -p link-start --features vr -- --leaf --vr"
