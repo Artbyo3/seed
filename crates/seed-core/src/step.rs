@@ -37,11 +37,42 @@ pub struct StepReport {
     pub wall_stress: Vec<WallStress>,
 }
 
-struct PanelHit {
-    cell: CellId,
-    impulse: Fixed,
-    point: Vec3,
-    vel_before: Vec3,
+/// The strongest impact one cell delivered to a wall panel during a tick's contact phase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct PanelHit {
+    pub cell: CellId,
+    pub impulse: Fixed,
+    pub point: Vec3,
+    pub vel_before: Vec3,
+}
+
+/// The strongest hit on each wall panel, keyed by `(wall, panel)`.
+pub type PanelHits = BTreeMap<(WallId, usize), PanelHit>;
+
+/// What the contact phase of a tick produced. Panel hits are the only part that leaves a cell:
+/// the cell on the other side of a wall needs them to decide whether a shared panel breaks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Impacts {
+    pub panel_hits: PanelHits,
+    body_hits: BTreeMap<(CellId, EntityId), Fixed>,
+}
+
+impl Impacts {
+    /// Add another cell's hits. The strongest hit on a panel wins; a tie goes to the lower cell
+    /// id, which is the order a whole-universe step records them in.
+    pub fn merge_panel_hits<'a>(
+        &mut self,
+        hits: impl IntoIterator<Item = (&'a (WallId, usize), &'a PanelHit)>,
+    ) {
+        for (&key, &hit) in hits {
+            let wins = self.panel_hits.get(&key).is_none_or(|h| {
+                hit.impulse > h.impulse || (hit.impulse == h.impulse && hit.cell < h.cell)
+            });
+            if wins {
+                self.panel_hits.insert(key, hit);
+            }
+        }
+    }
 }
 
 impl Universe {
@@ -65,11 +96,15 @@ impl Universe {
     /// Advance every cell by one tick. `intents` holds at most one motor intent per player
     /// (`MAX_MOTOR_FRAMES_PER_PLAYER_PER_TICK`); players without an avatar are ignored.
     pub fn step(&mut self, intents: &BTreeMap<PlayerId, MotorIntent>) -> StepReport {
-        self.tick += 1;
-        let mut report = StepReport::default();
-        let mut panel_hits: BTreeMap<(WallId, usize), PanelHit> = BTreeMap::new();
-        let mut body_hits: BTreeMap<(CellId, EntityId), Fixed> = BTreeMap::new();
+        let impacts = self.step_contacts(intents);
+        self.settle(impacts)
+    }
 
+    /// First half of a tick: the clock advances, muscles push, and the bodies of every held cell
+    /// move against the walls as they stood at the start of the tick.
+    pub fn step_contacts(&mut self, intents: &BTreeMap<PlayerId, MotorIntent>) -> Impacts {
+        self.tick += 1;
+        let mut impacts = Impacts::default();
         let walls = &self.walls;
         for (&cid, cell) in self.cells.iter_mut() {
             for i in 0..cell.bodies.len() {
@@ -95,11 +130,20 @@ impl Universe {
                 }
             }
             for imp in physics::step_bodies(&mut cell.bodies, &colliders) {
-                record_impact(cid, &imp, &mut panel_hits, &mut body_hits);
+                record_impact(cid, &imp, &mut impacts);
             }
         }
+        impacts
+    }
 
-        for ((wall_id, panel), hit) in panel_hits {
+    /// Second half of a tick: panels whose strongest hit beats their material break, struck
+    /// bodies fracture, then bodies cross open portals. `impacts.panel_hits` must hold the hits
+    /// from both sides of every held wall. A panel broken from a cell this universe does not hold
+    /// opens here and spawns its debris over there. Bodies crossing into a cell this universe
+    /// does not hold leave it, listed in the report's transfers for that cell to `receive`.
+    pub fn settle(&mut self, impacts: Impacts) -> StepReport {
+        let mut report = StepReport::default();
+        for ((wall_id, panel), hit) in impacts.panel_hits {
             let wall = self
                 .walls
                 .get_mut(&wall_id)
@@ -110,18 +154,17 @@ impl Universe {
                 .panel_break_impulse
                 .is_some_and(|t| hit.impulse > t);
             if breaks && wall.panels[panel] == PanelState::Opaque {
-                let cell = self
-                    .cells
-                    .get_mut(&hit.cell)
-                    .expect("impact in a known cell");
-                report.fractures.push(fracture::fracture_panel(
-                    cell,
-                    wall,
-                    panel,
-                    hit.point,
-                    hit.impulse,
-                    hit.vel_before,
-                ));
+                match self.cells.get_mut(&hit.cell) {
+                    Some(cell) => report.fractures.push(fracture::fracture_panel(
+                        cell,
+                        wall,
+                        panel,
+                        hit.point,
+                        hit.impulse,
+                        hit.vel_before,
+                    )),
+                    None => wall.panels[panel] = PanelState::Open,
+                }
             } else {
                 report.wall_stress.push(WallStress {
                     wall: wall_id,
@@ -132,7 +175,7 @@ impl Universe {
             }
         }
 
-        for ((cid, id), dv) in body_hits {
+        for ((cid, id), dv) in impacts.body_hits {
             let cell = self.cells.get_mut(&cid).expect("known cell");
             let Some(body) = cell.body(id) else { continue };
             let breaks = body
@@ -149,8 +192,18 @@ impl Universe {
         report
     }
 
-    /// Move every body whose center crossed a wall plane into the cell on the other side.
-    /// Intact panels are solid and walls are thicker than one tick of travel at the speed cap,
+    /// Insert bodies that crossed into held cells from cells held elsewhere, in the tick they left.
+    pub fn receive(&mut self, arrivals: &[Transfer]) {
+        for t in arrivals {
+            self.cells
+                .get_mut(&t.to_cell)
+                .expect("arrival into a held cell")
+                .insert(t.entity.clone());
+        }
+    }
+
+    /// Move every body whose center crossed a wall plane into the cell on the other side, when
+    /// that cell is held here. Intact panels are solid and walls are thicker than one tick of travel at the speed cap,
     /// so only bodies passing through open panels can cross.
     fn cross_portals(&mut self) -> Vec<Transfer> {
         let mut transfers = Vec::new();
@@ -171,10 +224,9 @@ impl Universe {
                     .collect();
                 for id in movers {
                     let body = self.cells.get_mut(&from).unwrap().remove(id).unwrap();
-                    self.cells
-                        .get_mut(&to)
-                        .expect("wall joins known cells")
-                        .insert(body.clone());
+                    if let Some(dest) = self.cells.get_mut(&to) {
+                        dest.insert(body.clone());
+                    }
                     transfers.push(Transfer {
                         entity: body,
                         from_cell: from,
@@ -188,19 +240,15 @@ impl Universe {
     }
 }
 
-fn record_impact(
-    cid: CellId,
-    imp: &Impact,
-    panels: &mut BTreeMap<(WallId, usize), PanelHit>,
-    bodies: &mut BTreeMap<(CellId, EntityId), Fixed>,
-) {
+fn record_impact(cid: CellId, imp: &Impact, impacts: &mut Impacts) {
     if let Other::Collider(ColliderSource::Panel { wall, panel }) = imp.other {
         // Strongest hit wins. Ties keep the first, which is the lowest cell and entity id.
-        if panels
+        if impacts
+            .panel_hits
             .get(&(wall, panel))
             .is_none_or(|h| imp.impulse > h.impulse)
         {
-            panels.insert(
+            impacts.panel_hits.insert(
                 (wall, panel),
                 PanelHit {
                     cell: cid,
@@ -211,6 +259,9 @@ fn record_impact(
             );
         }
     }
-    let e = bodies.entry((cid, imp.body)).or_insert(Fixed::ZERO);
+    let e = impacts
+        .body_hits
+        .entry((cid, imp.body))
+        .or_insert(Fixed::ZERO);
     *e = (*e).max(imp.dv);
 }

@@ -319,9 +319,27 @@ impl Universe {
     }
 
     pub fn state_root(&self) -> Hash32 {
-        let mut leaves = vec![hash_canonical("the-seed tick v0", &self.tick)];
-        leaves.extend(self.cell_roots().into_values());
-        merkle_root(&leaves)
+        state_root_of(self.tick, self.cell_roots().into_values())
+    }
+
+    /// One cell and the walls that bound it: what a Fabric node holds to sequence or witness
+    /// that cell. The shard's `cell_root(id)` equals this universe's.
+    pub fn shard(&self, id: CellId) -> Universe {
+        Universe {
+            tick: self.tick,
+            cells: self
+                .cells
+                .get(&id)
+                .map(|c| (id, c.clone()))
+                .into_iter()
+                .collect(),
+            walls: self
+                .walls
+                .iter()
+                .filter(|(_, w)| w.touches(id))
+                .map(|(&wid, w)| (wid, w.clone()))
+                .collect(),
+        }
     }
 
     /// Find which cell currently owns an entity.
@@ -339,6 +357,14 @@ impl Universe {
     pub fn total_accounted_mass_g(&self) -> u64 {
         self.cells.values().map(Cell::accounted_mass_g).sum()
     }
+}
+
+/// The universe root at `tick` over every cell's root in `CellId` order, so cells held on
+/// different machines still report one world root.
+pub fn state_root_of(tick: u64, cell_roots: impl IntoIterator<Item = Hash32>) -> Hash32 {
+    let mut leaves = vec![hash_canonical("the-seed tick v0", &tick)];
+    leaves.extend(cell_roots);
+    merkle_root(&leaves)
 }
 
 impl Default for Universe {

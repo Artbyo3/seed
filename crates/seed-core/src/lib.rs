@@ -22,6 +22,8 @@ pub use laws::MaterialId;
 pub use motor::MotorIntent;
 pub use perception::{Emission, Perception, SeenBody, Shape};
 pub use prng::Prng;
-pub use step::{StepReport, Transfer, WallStress};
+pub use step::{Impacts, PanelHit, PanelHits, StepReport, Transfer, WallStress};
 pub use vec::{Aabb, Axis, Vec2, Vec3};
-pub use world::{Body, BodyKind, Cell, IntRect, PanelState, StaticBox, Universe, Wall};
+pub use world::{
+    state_root_of, Body, BodyKind, Cell, IntRect, PanelState, StaticBox, Universe, Wall,
+};
