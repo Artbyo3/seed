@@ -36,13 +36,13 @@ fn merged_input(mesh: &Mesh) -> TickInput {
 #[test]
 fn mesh_hands_off_fails_over_ejects_and_rotates_without_losing_a_bit() {
     let mut mesh = Mesh::new(MeshConfig {
-        world: seed_gen::grow(&seed_format::Seed::from_json(HALL).unwrap()).unwrap(),
+        world: seed_gen::grow(&seed_gen::Seed::from_json(HALL).unwrap()).unwrap(),
         nodes: 6,
         epoch_ticks: 300,
         key_seed: [42; 32],
     })
     .unwrap();
-    let seed = seed_format::Seed::from_json(HALL).unwrap();
+    let seed = seed_gen::Seed::from_json(HALL).unwrap();
     let mut reference: Universe = seed_gen::grow(&seed).unwrap().universe;
     let spans = seed.cell_spans();
 
@@ -251,7 +251,7 @@ fn mesh_hands_off_fails_over_ejects_and_rotates_without_losing_a_bit() {
 #[test]
 fn a_replayed_frame_is_refused_once_and_the_chain_goes_on() {
     let mut mesh = Mesh::new(MeshConfig {
-        world: seed_gen::grow(&seed_format::Seed::from_json(HALL).unwrap()).unwrap(),
+        world: seed_gen::grow(&seed_gen::Seed::from_json(HALL).unwrap()).unwrap(),
         nodes: 4,
         epoch_ticks: 600,
         key_seed: [9; 32],

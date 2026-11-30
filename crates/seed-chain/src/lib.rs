@@ -58,8 +58,8 @@ pub fn apply_tick(u: &mut Universe, input: &TickInput) -> StepReport {
     u.step(&input.intents())
 }
 
-/// A recorded session: the seed it grew from plus every tick's input. Replaying it headlessly
-/// reproduces the exact state.
+/// A recorded session: the recipe its world grew from (kept as provenance) plus every tick's
+/// input. Replaying it headlessly reproduces the exact state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MotorLog {
     pub seed_json: String,
@@ -75,15 +75,9 @@ impl MotorLog {
         postcard::from_bytes(b).map_err(|e| format!("motor log decode: {e}"))
     }
 
-    /// Apply every input in order to `world`, which must be the world this log's seed grows.
+    /// Apply every input in order to `world`, which must be the world this log was recorded in
+    /// (the one `seed_json` grows into; the kernel does not read recipes).
     pub fn replay(&self, world: &seed_format::WorldImage) -> Result<Universe, String> {
-        let seed = seed_format::Seed::from_json(&self.seed_json).map_err(|e| e.to_string())?;
-        if seed.hash() != world.origin {
-            return Err(format!(
-                "this log was recorded in \"{}\", not \"{}\"",
-                seed.name, world.name
-            ));
-        }
         world.check_laws()?;
         let mut u = world.universe.clone();
         for input in &self.inputs {

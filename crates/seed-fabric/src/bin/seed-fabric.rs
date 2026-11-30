@@ -19,8 +19,7 @@ async fn main() {
     let seed_path = arg(&args, "--seed", "seeds/twin_rooms_v0.json");
     let seed_json =
         std::fs::read_to_string(&seed_path).unwrap_or_else(|e| panic!("reading {seed_path}: {e}"));
-    let seed =
-        seed_format::Seed::from_json(&seed_json).unwrap_or_else(|e| panic!("{seed_path}: {e}"));
+    let seed = seed_gen::Seed::from_json(&seed_json).unwrap_or_else(|e| panic!("{seed_path}: {e}"));
     let world = seed_gen::grow(&seed).unwrap_or_else(|e| panic!("growing {seed_path}: {e}"));
     let mut key_seed = [0u8; 32];
     getrandom::fill(&mut key_seed).expect("OS randomness for the node key");

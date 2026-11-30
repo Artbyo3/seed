@@ -38,7 +38,7 @@ pub struct Connection {
 
 impl LocalLink {
     pub fn new(seed_json: &str, keypair: Keypair) -> Result<Self, String> {
-        let seed = seed_format::Seed::from_json(seed_json).map_err(|e| e.to_string())?;
+        let seed = seed_gen::Seed::from_json(seed_json).map_err(|e| e.to_string())?;
         let grown = seed_gen::grow(&seed).map_err(|e| e.to_string())?;
         let spawn = grown
             .anchors

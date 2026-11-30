@@ -48,7 +48,7 @@ fn sees_other_avatar(p: &Perception) -> bool {
 async fn nerve_boundary_proof() {
     let fabric = start(
         FabricConfig {
-            world: seed_gen::grow(&seed_format::Seed::from_json(TWIN).unwrap()).unwrap(),
+            world: seed_gen::grow(&seed_gen::Seed::from_json(TWIN).unwrap()).unwrap(),
             key_seed: [3; 32],
             tick_hz: 120,
         },

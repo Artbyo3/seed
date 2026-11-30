@@ -4565,7 +4565,6 @@ name = "seed-forge"
 version = "0.1.0"
 dependencies = [
  "seed-core",
- "seed-format",
  "seed-gen",
  "serde_json",
  "ureq",
@@ -4578,7 +4577,6 @@ dependencies = [
  "postcard",
  "seed-core",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4587,6 +4585,8 @@ version = "0.1.0"
 dependencies = [
  "seed-core",
  "seed-format",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

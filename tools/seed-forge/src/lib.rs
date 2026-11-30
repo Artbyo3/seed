@@ -4,7 +4,7 @@
 //! through, then is grown and simulated briefly. Anything invalid is rejected with the reasons;
 //! nothing is auto-fixed. None of this runs inside the 60 Hz kernel loop.
 
-use seed_format::{Seed, SeedError};
+use seed_gen::{Seed, SeedError};
 use serde_json::{json, Value};
 
 pub const MODEL: &str = "claude-opus-5-5";

@@ -77,7 +77,7 @@ fn sequence(
 
 #[test]
 fn avatar_crosses_between_cell_chains_and_witnesses_check_every_block() {
-    let seed = seed_format::Seed::from_json(LEAF).unwrap();
+    let seed = seed_gen::Seed::from_json(LEAF).unwrap();
     let mut whole: Universe = seed_gen::grow(&seed).unwrap().universe;
     let key = Keypair::from_seed(&[9; 32]);
     let mut a = MotorSigner::new(Keypair::from_seed(&[1; 32]), 77);

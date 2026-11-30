@@ -7,7 +7,8 @@ use seed_core::{
     BodyKind, CellId, Fixed, Hash32, MotorIntent, PanelState, Universe, Vec2, Vec3, WallId,
 };
 use seed_crypto::Keypair;
-use seed_format::{Checkpoint, Seed};
+use seed_format::Checkpoint;
+use seed_gen::Seed;
 
 const TWIN: &str = include_str!("../../../seeds/twin_rooms_v0.json");
 

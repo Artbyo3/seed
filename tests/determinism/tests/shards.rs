@@ -69,7 +69,7 @@ fn step_shards(
 
 #[test]
 fn sharded_leaf_matches_the_whole_universe_every_tick() {
-    let seed = seed_format::Seed::from_json(LEAF_JSON).unwrap();
+    let seed = seed_gen::Seed::from_json(LEAF_JSON).unwrap();
     let mut whole = seed_gen::grow(&seed).unwrap().universe;
     let spans = seed.cell_spans();
     let players: Vec<PlayerId> = (0..8u8).map(|i| PlayerId([i + 1; 32])).collect();

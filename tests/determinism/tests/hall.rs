@@ -7,12 +7,12 @@ const HALL_JSON: &str = include_str!("../../../seeds/hall_v0.json");
 
 #[test]
 fn hall_grows_twelve_rooms_that_start_at_rest() {
-    let seed = seed_format::Seed::from_json(HALL_JSON).unwrap();
+    let seed = seed_gen::Seed::from_json(HALL_JSON).unwrap();
     let grown = seed_gen::grow(&seed).unwrap();
     assert_eq!(grown, seed_gen::grow(&seed).unwrap(), "growth is pure");
     let mut u = grown.universe;
-    assert_eq!(u.cells.len(), seed_format::HALL_ROOMS);
-    assert_eq!(u.walls.len(), seed_format::HALL_ROOMS - 1);
+    assert_eq!(u.cells.len(), seed_gen::HALL_ROOMS);
+    assert_eq!(u.walls.len(), seed_gen::HALL_ROOMS - 1);
     for (i, w) in u.walls.values().enumerate() {
         let open = w.panels.iter().filter(|p| **p == PanelState::Open).count();
         match i % 3 {
@@ -39,7 +39,7 @@ fn hall_grows_twelve_rooms_that_start_at_rest() {
         .flat_map(|c| c.bodies.iter().map(move |b| (b.id, (c.id, b.pos))))
         .collect();
     assert!(
-        before.len() >= 3 * seed_format::HALL_ROOMS,
+        before.len() >= 3 * seed_gen::HALL_ROOMS,
         "every room is furnished"
     );
     for _ in 0..300 {

@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn solid_boxes_are_statics_plus_intact_panels() {
-        let seed = seed_format::Seed::from_json(crate::LEAF_JSON).unwrap();
+        let seed = seed_gen::Seed::from_json(crate::LEAF_JSON).unwrap();
         let g = seed_gen::grow(&seed).unwrap();
         let mut u = g.universe;
         let me = seed_core::PlayerId([7; 32]);

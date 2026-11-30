@@ -140,8 +140,8 @@ scripts/cross-arch-check.sh
 | Crate | Role |
 |---|---|
 | `seed-core` | Fixed-point math, BLAKE3 PRNG, laws/0 physics, fracture, portals, muscle law, perception |
-| `seed-format` | `seed/0` recipe parser/validator, `seedchk/0` checkpoints |
-| `seed-gen` | `gen/twin-rooms/0` generator |
+| `seed-format` | Kernel file formats: the `WorldImage` a world boots from, `seedchk/0` checkpoints |
+| `seed-gen` | `seed/0` recipes and the `gen/twin-rooms/0`, `gen/leaf/0`, `gen/hall/0` generators |
 | `seed-crypto` | Versioned ML-DSA-65 keys and signatures, self-sovereign `PlayerId` |
 | `seed-chain` | Motor frame chains, tick transition, signed blocks, witness, fraud proofs, forensics |
 | `seed-fabric` | Neutral Fabric node and terminal client over PQ-hybrid QUIC |

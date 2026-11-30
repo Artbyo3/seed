@@ -7,7 +7,6 @@ rust-version.workspace = true
 
 [dependencies]
 seed-core.workspace = true
-seed-format.workspace = true
 seed-gen.workspace = true
 serde_json = "1"
 ureq = { version = "2", features = ["json"] }

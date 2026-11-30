@@ -16,7 +16,7 @@ const TICKS: u64 = 900;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn thirty_bots_and_a_live_human_on_an_eight_node_mesh() {
-    let hall = seed_format::Seed::from_json(HALL).unwrap();
+    let hall = seed_gen::Seed::from_json(HALL).unwrap();
     let mut swarm = Swarm::new(SwarmConfig {
         world: seed_gen::grow(&hall).unwrap(),
         nodes: 8,

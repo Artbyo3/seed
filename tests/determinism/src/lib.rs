@@ -50,7 +50,7 @@ pub const TWIN_ROOMS_JSON: &str = include_str!("../../../seeds/twin_rooms_v0.jso
 
 /// M1: the twin-rooms seed grown into its cell graph.
 pub fn twin_rooms() -> Universe {
-    let seed = seed_format::Seed::from_json(TWIN_ROOMS_JSON).expect("example seed is valid");
+    let seed = seed_gen::Seed::from_json(TWIN_ROOMS_JSON).expect("example seed is valid");
     seed_gen::grow(&seed).expect("example seed grows").universe
 }
 
@@ -73,7 +73,7 @@ pub const LEAF_JSON: &str = include_str!("../../../seeds/leaf_v0.json");
 
 /// The Leaf demo world, grown: stem, base, heart, upper, tip.
 pub fn leaf() -> seed_format::WorldImage {
-    let seed = seed_format::Seed::from_json(LEAF_JSON).expect("leaf seed is valid");
+    let seed = seed_gen::Seed::from_json(LEAF_JSON).expect("leaf seed is valid");
     seed_gen::grow(&seed).expect("leaf seed grows")
 }
 

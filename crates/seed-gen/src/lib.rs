@@ -9,7 +9,10 @@ use seed_core::{
     Aabb, BodyKind, Cell, CellId, MaterialId, PanelState, Prng, StaticBox, Universe, Vec3, Wall,
     WallId,
 };
-use seed_format::{CellSpan, Seed, SeedError, WorldImage, GEN_HALL, GEN_LEAF, GEN_TWIN_ROOMS};
+use seed_format::WorldImage;
+
+mod recipe;
+pub use recipe::*;
 
 /// Grow a recipe into the world image the kernel boots.
 pub fn grow(seed: &Seed) -> Result<WorldImage, SeedError> {

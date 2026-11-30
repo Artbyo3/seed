@@ -60,25 +60,27 @@ their body.
 | `seed-crypto` | kernel | identity: versioned keys and signatures |
 | `seed-chain` | kernel | input sessions, blocks, witnesses, fraud proofs, persistence |
 | `seed-fabric` | kernel | distribution: nodes, committees, failover, the terminal protocol |
-| `seed-gen` | userspace | world generators (Twin Rooms, Leaf, Hall) |
+| `seed-gen` | userspace | `seed/0` recipes and world generators (Twin Rooms, Leaf, Hall) |
 | `link-start` | userspace | a client: renderer and input shell, desktop or VR |
 | `seed-forge` | userspace | a tool that writes world recipes |
 
 ## Moving out of the kernel
 
-Done: **generators.** The kernel boots a `WorldImage` and never calls a generator;
-`kernel_crates_never_call_a_generator` in `tests/determinism` keeps it that way. The
-`seed-fabric` binary, which grows a recipe file before booting it, is userspace glue behind the
-crate's default `node` feature.
+Done:
+
+- **Generators.** The kernel boots a `WorldImage` and never calls a generator;
+  `kernel_crates_never_call_a_generator` in `tests/determinism` keeps it that way. The
+  `seed-fabric` binary, which grows a recipe file before booting it, is userspace glue behind the
+  crate's default `node` feature.
+- **Recipes.** The `seed/0` recipe format, its generator names, room layouts and checks live in
+  `seed-gen`. `seed-format` holds only kernel formats. A motor log keeps its recipe as opaque
+  provenance; the caller boots the matching world.
 
 Policy that still lives in the kernel, and where it goes:
 
-1. **Recipe layouts.** `seed-format` still holds the `seed/0` recipe format, including each
-   generator's room layout (`cell_spans`) and checks. That is generator knowledge; it moves to
-   `seed-gen`, leaving `seed-format` with the world image and checkpoint formats.
-2. **The avatar body.** Its mass, size and muscle strength are `laws/0` constants. They become a
+1. **The avatar body.** Its mass, size and muscle strength are `laws/0` constants. They become a
    body table in the world image, with today's values as the `laws/0` defaults.
-3. **Materials.** Concrete, stone, wood, iron and flesh are a fixed table in `laws/0`. They become a
+2. **Materials.** Concrete, stone, wood, iron and flesh are a fixed table in `laws/0`. They become a
    material table in the world image, again with today's values as the defaults.
 
 Each move must leave every golden state root unchanged.

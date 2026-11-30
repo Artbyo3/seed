@@ -133,8 +133,8 @@ seed/
 ├── crates/
 │   ├── seed-core/              # pure fixed-point math, PRNG, conserved matter, muscle bodies,
 │   │                           # rigid-body & fracture solver, Causal Cells, Portals, gas limits
-│   ├── seed-format/            # float-free Seed v0 + Checkpoint Delta schema, versioned laws/gen IDs
-│   ├── seed-gen/               # pure deterministic generator: Seed -> CellGraph
+│   ├── seed-format/            # kernel formats: the WorldImage a world boots from, checkpoints
+│   ├── seed-gen/               # userspace: float-free Seed v0 recipes and generators -> WorldImage
 │   ├── seed-chain/             # per-cell blocks, batched MotorFrames, Merkle state roots,
 │   │                           # fraud proofs, checkpoint rebase
 │   ├── seed-crypto/            # versioned Signer/Verifier traits, ML-DSA-65 (FIPS 204), self-sovereign PlayerId

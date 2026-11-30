@@ -8,7 +8,7 @@ use seed_crypto::Keypair;
 const TWIN: &str = include_str!("../../../seeds/twin_rooms_v0.json");
 
 fn grow() -> (Universe, Vec3) {
-    let g = seed_gen::grow(&seed_format::Seed::from_json(TWIN).unwrap()).unwrap();
+    let g = seed_gen::grow(&seed_gen::Seed::from_json(TWIN).unwrap()).unwrap();
     let (_, spawn) = g.anchors["room_a_spawn"];
     (g.universe, spawn)
 }
@@ -123,7 +123,7 @@ fn motor_log_replays_headlessly_to_identical_state() {
     };
     let (live, log) = session(900, script);
     let restored = MotorLog::from_bytes(&log.to_bytes()).unwrap();
-    let world = seed_gen::grow(&seed_format::Seed::from_json(TWIN).unwrap()).unwrap();
+    let world = seed_gen::grow(&seed_gen::Seed::from_json(TWIN).unwrap()).unwrap();
     let replayed = restored.replay(&world).unwrap();
     assert_eq!(replayed.state_root(), live.state_root());
     assert_eq!(replayed, live, "every debris position identical");
