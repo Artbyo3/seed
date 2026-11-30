@@ -4,58 +4,22 @@
 
 # The Seed
 
-A deterministic multiplayer prototype in Rust. The world runs on servers ("Fabric nodes"), split
-into rooms ("cells"). Players send only bounded muscle effort and receive only what they can
-actually see. Each room's simulation can be re-run and checked by other nodes.
+> **The Seed is not a game engine. It is a Universe Kernel.**
+> A world is **conserved matter + deterministic laws + local causal history**.
+> Your device is a **Nerve Terminal** (sensory in, muscle effort out) — never a copy of the whole universe.
 
-It is an early prototype: a few days old, written largely with an AI coding agent, and small. Read
-it as a working experiment in verifiable, server-culled multiplayer, not as a finished engine.
+## Architecture
 
-## What it does
+The Seed provides one coherent, deterministic, post-quantum physical and causal substrate built on three unified laws:
 
-Each claim below is backed by a test in `cargo test --workspace --exclude link-start`.
-
-- **Deterministic physics.** Fixed-point math (`I32F32`, no floats) steps rigid boxes with gravity,
-  contacts, fracture and conserved mass. The same seed and inputs give the same BLAKE3 state root
-  on x86_64 and aarch64 (golden roots in `tests/determinism`).
-- **Effort, not positions.** A player's only input is a signed motor frame: walk direction, jump,
-  hand targets and grip, clamped to muscle limits. The server rejects anything out of range, with
-  a forged signature, or replayed.
-- **Server-side visibility culling.** A player receives their own room plus whatever is visible
-  through an open doorway, window or broken wall. While a wall is intact, zero bytes about the other
-  side reach them. This is the server-authoritative model with fog-of-war that competitive games
-  already use, applied per room.
-- **Checkable rooms.** Each room has a chain of signed blocks. Witness nodes re-run every block, and
-  a wrong result yields a fraud proof that anyone holding the room's previous state can verify.
-  Since M8, each room is kept by 3 nodes (one sequences, two witness). A node that crashes or signs
-  a dishonest block is replaced without losing state. Bodies cross between rooms on different nodes
-  with no duplication.
-- **Measured at 60 Hz.** 30 bots plus a human on 8 nodes (12 rooms): Fabric tick p50 about 3–4.5 ms
-  and p95 about 4–6.5 ms on a 20-core PC, against a 16.7 ms budget. One run's worst tick (25.9 ms)
-  was a fraud tick, which runs twice.
-
-## Limits
-
-- **Physics is boxes only.** Bodies are axis-aligned boxes that never rotate. There are no other
-  shapes and no joints.
-- **The worlds are small.** Twin Rooms (2 rooms), Leaf (5) and the Hall (12), with walls only along
-  one axis.
-- **"Distributed" means one process today.** The nodes have their own keys, replicas and signed
-  blocks, but they run in one program and exchange data in memory. Node-to-node networking is
-  not built yet.
-- **Committee seats can be gamed.** Seats are ranked by a hash that includes the node's own key, so
-  someone generating many keys can win seats. Fraud proofs only help while at least one honest
-  witness is seated. Sybil resistance (stake, a permissioned node list, or a VRF over an unbiasable
-  seed) is not built yet.
-- **Not "cheat-proof".** It stops clients from claiming positions or outcomes, and from seeing
-  through walls. It does nothing against aimbots or macros that send legal effort. And it assumes
-  at least one honest witness per room.
-- **Post-quantum signatures (ML-DSA-65) are the most expensive part of a tick.** They are there for
-  forward-looking identity, not because this prototype needs them.
+1. **Conserved Matter & Muscle Forces** — Fixed-point physics (`I32F32` + `i128` intermediates, zero floats), bounded motor effort, and conserved mass.
+2. **Local Spacetime (Causal Cells & Portals)** — Space is partitioned into deterministic cells connected only by physical portals; solid walls are closed information boundaries.
+3. **The Nerve Boundary** — Clients (`link-start`) act strictly as sensory/motor terminals connected to the distributed **Seed Fabric**, never holding hidden cells in local RAM.
 
 ## Specification
 
-The design brief and milestone history: [docs/THE_SEED_MVP.md](docs/THE_SEED_MVP.md).
+Read the full engineering specification before contributing or building:
+- [docs/THE_SEED_MVP.md](docs/THE_SEED_MVP.md)
 
 ## Status
 
@@ -92,7 +56,7 @@ peering them over QUIC is next.
 
 ## The Leaf demo
 
-One command shows the physics, the culling and the cheat rejection side by side:
+One command shows everything the kernel does today:
 
 ```sh
 cargo leaf          # Fabric node + two players side by side (A in the stem, B in the heart)
@@ -174,16 +138,16 @@ scripts/cross-arch-check.sh
 
 | Crate | Role |
 |---|---|
-| `seed-core` | Fixed-point math, BLAKE3 PRNG, laws/0 box physics, fracture, portals, muscle law, perception, per-cell shards |
+| `seed-core` | Fixed-point math, BLAKE3 PRNG, laws/0 physics, fracture, portals, muscle law, perception |
 | `seed-format` | `seed/0` recipe parser/validator, `seedchk/0` checkpoints |
-| `seed-gen` | `gen/twin-rooms/0`, `gen/leaf/0` and `gen/hall/0` generators |
-| `seed-crypto` | Versioned ML-DSA-65 keys and signatures, `PlayerId` derived from the key |
-| `seed-chain` | Motor frame chains, whole-world and per-cell blocks, witnesses, fraud proofs, forensics |
-| `seed-fabric` | Single Fabric node, the multi-node mesh and swarm, and the terminal client over PQ-hybrid QUIC |
-| `link-start` | The player client ("Nerve Terminal"): Bevy as a thin renderer and input shell, desktop or VR |
+| `seed-gen` | `gen/twin-rooms/0` generator |
+| `seed-crypto` | Versioned ML-DSA-65 keys and signatures, self-sovereign `PlayerId` |
+| `seed-chain` | Motor frame chains, tick transition, signed blocks, witness, fraud proofs, forensics |
+| `seed-fabric` | Neutral Fabric node and terminal client over PQ-hybrid QUIC |
+| `link-start` | Nerve Terminal: Bevy as a thin renderer and input shell |
 | `seed-forge` | Offline seed recipe CLI |
 | `tests/determinism` | Golden state roots compared across platforms |
 
 ## License
 
-Licensed under the **Mozilla Public License 2.0** ([LICENSE](LICENSE)). Changes to The Seed's own files stay open under `MPL-2.0`; worlds, experiences, and applications built on top are free to choose any license.
+Licensed under the **Mozilla Public License 2.0** ([LICENSE](LICENSE)). Modifications to The Seed kernel files stay open under `MPL-2.0`; worlds, experiences, and applications built on top remain free to choose any license.
