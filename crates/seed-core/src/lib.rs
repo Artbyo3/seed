@@ -1,0 +1,21 @@
+//! seed-core: the pure, headless, deterministic Universe Kernel.
+//!
+//! No floats, no `HashMap`, no clocks, no threads. Same state + same inputs = same bits everywhere.
+
+pub mod fixed;
+pub mod hash;
+pub mod ids;
+pub mod laws;
+pub mod physics;
+pub mod prng;
+pub mod step;
+pub mod vec;
+pub mod world;
+
+pub use fixed::Fixed;
+pub use hash::Hash32;
+pub use ids::{CellId, EntityId, PlayerId, WallId};
+pub use laws::MaterialId;
+pub use prng::Prng;
+pub use vec::{Aabb, Axis, Vec2, Vec3};
+pub use world::{Body, BodyKind, Cell, IntRect, PanelState, StaticBox, Universe, Wall};

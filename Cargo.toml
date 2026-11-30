@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/seed-core",
+    "crates/seed-format",
+    "crates/seed-gen",
+    "crates/seed-chain",
+    "crates/seed-crypto",
+    "crates/seed-fabric",
+    "crates/link-start",
+    "tools/seed-forge",
+    "tests/determinism",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.93"
+
+[workspace.dependencies]
+seed-core = { path = "crates/seed-core" }
+seed-format = { path = "crates/seed-format" }
+seed-gen = { path = "crates/seed-gen" }
+seed-chain = { path = "crates/seed-chain" }
+seed-crypto = { path = "crates/seed-crypto" }
+seed-fabric = { path = "crates/seed-fabric" }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,11 @@
+[package]
+name = "seed-fabric"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+seed-core.workspace = true
+seed-chain.workspace = true
+seed-crypto.workspace = true

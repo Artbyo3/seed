@@ -1,0 +1,12 @@
+[package]
+name = "seed-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+fixed = "1"
+blake3 = { version = "1.8", features = ["pure"] }
+postcard = { version = "1", features = ["alloc"] }
+serde = { version = "1", features = ["derive"] }

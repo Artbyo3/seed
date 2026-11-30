@@ -19,7 +19,7 @@ Read the full engineering specification before contributing or building:
 
 ## Status
 
-- [ ] **M0** — Workspace & cross-platform determinism foundation (`x86_64` ↔ `aarch64`)
+- [x] **M0** — Workspace & cross-platform determinism foundation (`x86_64` ↔ `aarch64`)
 - [ ] **M1** — Float-free Seed v0, Laws v0 & twin-room cell generator
 - [ ] **M2** — Desktop Nerve Terminal & muscle-force fracture
 - [ ] **M3** — Per-cell event chain, checkpoints & Merkle desync forensics

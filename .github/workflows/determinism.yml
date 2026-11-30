@@ -1,0 +1,28 @@
+name: determinism
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo test --workspace --exclude link-start
+      - run: cargo run --release -p seed-determinism --bin determinism-report > report-${{ matrix.os }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.os }}
+          path: report-${{ matrix.os }}.txt
+  compare:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: |
+          set -e
+          base=report-ubuntu-24.04/report-ubuntu-24.04.txt
+          for f in */report-*.txt; do diff -u "$base" "$f"; done
+          echo "All platforms bit-identical"; grep state_root "$base"
