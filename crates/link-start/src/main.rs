@@ -121,6 +121,15 @@ fn relaunch_with_vr() -> i32 {
         return 2;
     };
     eprintln!("this link-start was built without VR support; rebuilding with `--features vr`...");
+    // Cargo is about to write the VR build where this running program lives. Windows refuses to
+    // replace a running program's file but lets it be renamed, so step aside first.
+    if let Ok(me) = std::env::current_exe() {
+        let aside = me.with_extension("desktop.old");
+        let _ = std::fs::remove_file(&aside);
+        if let Err(e) = std::fs::rename(&me, &aside) {
+            eprintln!("could not move {} aside for the rebuild: {e}", me.display());
+        }
+    }
     let status = std::process::Command::new(cargo)
         .args([
             "run",
