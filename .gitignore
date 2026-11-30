@@ -1,5 +1,4 @@
 /target
-Cargo.lock
 **/*.rs.bk
 *.pdb
 *.seedchk
@@ -7,3 +6,6 @@ Cargo.lock
 Thumbs.db
 .vscode/
 .idea/
+
+# Throwaway working files (logs, captures, experiments). Safe to delete once unused.
+/scratch/
