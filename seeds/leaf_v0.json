@@ -1,0 +1,24 @@
+{
+  "format": "seed/0",
+  "name": "Leaf",
+  "rng_seed": 20261130,
+  "laws": "laws/0",
+  "generator": "gen/leaf/0",
+  "params": {
+    "room_width_mm": 9000,
+    "room_depth_mm": 10000,
+    "room_height_mm": 4000,
+    "wall_thickness_mm": 400,
+    "wall_grid": [4, 4],
+    "style_hint": "a stone leaf: narrow stem, wide heart, sealed tip; torchlight on wood and concrete",
+    "beams_per_room": 2,
+    "crates_per_room": 4
+  },
+  "materials": ["concrete", "stone", "wood", "iron"],
+  "anchors": [
+    { "id": "room_a_spawn", "cell": 0, "pos_mm": [2000, 1000, 0] },
+    { "id": "room_b_spawn", "cell": 2, "pos_mm": [19000, 1000, -2000] }
+  ],
+  "parent": null,
+  "checkpoint": null
+}

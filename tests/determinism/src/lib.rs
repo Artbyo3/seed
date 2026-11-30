@@ -69,6 +69,51 @@ pub fn twin_rooms_smash() -> Universe {
     u
 }
 
+pub const LEAF_JSON: &str = include_str!("../../../seeds/leaf_v0.json");
+
+/// The Leaf demo world, grown: stem, base, heart, upper, tip.
+pub fn leaf() -> seed_gen::Grown {
+    let seed = seed_format::Seed::from_json(LEAF_JSON).expect("leaf seed is valid");
+    seed_gen::grow(&seed).expect("leaf seed grows")
+}
+
+pub const LEAF_A: seed_core::PlayerId = seed_core::PlayerId([0xA; 32]);
+pub const LEAF_B: seed_core::PlayerId = seed_core::PlayerId([0xB; 32]);
+
+/// Player A's scripted walk through the leaf at tick `t`: walk through the stem's doorway into
+/// the base, walk into the wooden wall (it holds), back off, then sprint through it.
+pub fn leaf_script(t: u64) -> seed_core::MotorIntent {
+    let x = match t {
+        0..=399 => 500,
+        400..=459 => -500,
+        _ => 1_000,
+    };
+    seed_core::MotorIntent {
+        locomotion_dir: seed_core::Vec2::new(
+            seed_core::Fixed::from_milli(x),
+            seed_core::Fixed::ZERO,
+        ),
+        ..Default::default()
+    }
+}
+
+/// Grow the leaf, spawn A in the stem and B in the heart, and run `ticks` of A's script.
+/// `observe` sees the universe after every tick.
+pub fn leaf_tour(ticks: u64, mut observe: impl FnMut(&Universe)) -> Universe {
+    let g = leaf();
+    let mut u = g.universe;
+    for (player, anchor) in [(LEAF_A, "room_a_spawn"), (LEAF_B, "room_b_spawn")] {
+        let (cell, pos) = g.anchors[anchor];
+        u.spawn_avatar(player, cell, pos);
+    }
+    for t in 1..=ticks {
+        let intents = std::collections::BTreeMap::from([(LEAF_A, leaf_script(t))]);
+        let _ = u.step(&intents);
+        observe(&u);
+    }
+    u
+}
+
 pub fn run(mut u: Universe, ticks: u64) -> Universe {
     for _ in 0..ticks {
         let _ = u.step(&Default::default());

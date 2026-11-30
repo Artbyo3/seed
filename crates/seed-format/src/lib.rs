@@ -11,6 +11,25 @@ use std::fmt;
 pub const SEED_FORMAT: &str = "seed/0";
 pub const CHECKPOINT_FORMAT: &str = "seedchk/0";
 pub const GEN_TWIN_ROOMS: &str = "gen/twin-rooms/0";
+pub const GEN_LEAF: &str = "gen/leaf/0";
+pub const GENERATORS: [&str; 2] = [GEN_TWIN_ROOMS, GEN_LEAF];
+
+/// Leaf rooms from stem to tip: width and depth as thousandths of the room params.
+pub const LEAF_ROOMS: [(&str, i64, i64); 5] = [
+    ("stem", 750, 300),
+    ("base", 1000, 700),
+    ("heart", 1000, 1000),
+    ("upper", 1000, 700),
+    ("tip", 600, 350),
+];
+
+/// Interior extent of one cell along x (mm), and its depth along z centered on z = 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellSpan {
+    pub x0: i64,
+    pub x1: i64,
+    pub depth: i64,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,7 +39,7 @@ pub struct Seed {
     pub rng_seed: u64,
     pub laws: String,
     pub generator: String,
-    pub params: TwinRoomsParams,
+    pub params: RoomParams,
     pub materials: Vec<String>,
     pub anchors: Vec<Anchor>,
     /// Hex hash of the seed this one was derived from.
@@ -31,7 +50,7 @@ pub struct Seed {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TwinRoomsParams {
+pub struct RoomParams {
     pub room_width_mm: i64,
     pub room_depth_mm: i64,
     pub room_height_mm: i64,
@@ -91,6 +110,43 @@ impl Seed {
         serde_json::to_string_pretty(self).expect("seed serializes")
     }
 
+    /// Interior span of every cell this seed's generator lays out, in `CellId` order. Both the
+    /// validator and the generator read the layout from here.
+    pub fn cell_spans(&self) -> Vec<CellSpan> {
+        let p = &self.params;
+        let (w, d, t) = (p.room_width_mm, p.room_depth_mm, p.wall_thickness_mm);
+        match self.generator.as_str() {
+            GEN_TWIN_ROOMS => vec![
+                CellSpan {
+                    x0: -t / 2 - w,
+                    x1: -t / 2,
+                    depth: d,
+                },
+                CellSpan {
+                    x0: t / 2,
+                    x1: t / 2 + w,
+                    depth: d,
+                },
+            ],
+            GEN_LEAF => {
+                let mut x = 0;
+                LEAF_ROOMS
+                    .iter()
+                    .map(|&(_, wm, dm)| {
+                        let span = CellSpan {
+                            x0: x,
+                            x1: x + w * wm / 1000,
+                            depth: d * dm / 1000,
+                        };
+                        x = span.x1 + t;
+                        span
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub fn hash(&self) -> Hash32 {
         hash_canonical("the-seed seed v0", self)
     }
@@ -111,10 +167,11 @@ impl Seed {
             format!("laws must be \"{}\", got \"{}\"", laws::LAWS_ID, self.laws),
         );
         check(
-            self.generator == GEN_TWIN_ROOMS,
+            GENERATORS.contains(&self.generator.as_str()),
             format!(
-                "unknown generator \"{}\" (known: {GEN_TWIN_ROOMS})",
-                self.generator
+                "unknown generator \"{}\" (known: {})",
+                self.generator,
+                GENERATORS.join(", ")
             ),
         );
         check(
@@ -167,6 +224,15 @@ impl Seed {
             ),
         );
 
+        if self.generator == GEN_LEAF {
+            check(
+                p.room_depth_mm >= 8_000 && p.room_height_mm >= 4_000 && p.wall_grid[1] >= 2,
+                "gen/leaf/0 needs room_depth_mm >= 8000, room_height_mm >= 4000 and at least 2 \
+                 panel rows (its narrow stem must still fit a doorway)"
+                    .into(),
+            );
+        }
+
         for m in &self.materials {
             check(
                 MaterialId::by_name(m).is_some(),
@@ -179,22 +245,30 @@ impl Seed {
                 ids.insert(a.id.clone()),
                 format!("duplicate anchor id \"{}\"", a.id),
             );
-            check(
-                a.cell <= 1,
-                format!(
-                    "anchor \"{}\": cell {} does not exist (twin rooms has cells 0 and 1)",
-                    a.id, a.cell
-                ),
-            );
-            let half_t = p.wall_thickness_mm / 2;
-            let (x0, x1) = if a.cell == 0 {
-                (-half_t - p.room_width_mm, -half_t)
-            } else {
-                (half_t, half_t + p.room_width_mm)
+            let spans = self.cell_spans();
+            if spans.is_empty() {
+                continue; // unknown generator, already reported
+            }
+            let Some(span) = spans.get(a.cell as usize) else {
+                check(
+                    false,
+                    format!(
+                        "anchor \"{}\": cell {} does not exist ({} has cells 0..={})",
+                        a.id,
+                        a.cell,
+                        self.generator,
+                        spans.len().saturating_sub(1)
+                    ),
+                );
+                continue;
             };
             let [x, y, z] = a.pos_mm;
             check(
-                x > x0 && x < x1 && y >= 0 && y < p.room_height_mm && z.abs() < p.room_depth_mm / 2,
+                x > span.x0
+                    && x < span.x1
+                    && y >= 0
+                    && y < p.room_height_mm
+                    && z.abs() < span.depth / 2,
                 format!(
                     "anchor \"{}\" at {:?} lies outside cell {}",
                     a.id, a.pos_mm, a.cell
@@ -279,12 +353,17 @@ mod tests {
             .contains("parse"));
 
         let mut s = Seed::from_json(TWIN).unwrap();
-        s.generator = "gen/castle/9".into();
         s.params.wall_grid = [0, 4];
         s.materials.push("unobtainium".into());
         s.anchors[0].pos_mm = [5_000, 0, 0];
+        s.anchors[1].cell = 7;
         let errs = s.validate().unwrap_err().0;
         assert_eq!(errs.len(), 4, "{errs:#?}");
+
+        // An unknown generator has no layout, so only the generator itself is reported.
+        let mut s = Seed::from_json(TWIN).unwrap();
+        s.generator = "gen/castle/9".into();
+        assert_eq!(s.validate().unwrap_err().0.len(), 1);
     }
 
     #[test]
