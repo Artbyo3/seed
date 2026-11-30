@@ -91,3 +91,7 @@ scripts/cross-arch-check.sh
 | `link-start` | Nerve Terminal: Bevy as a thin renderer and input shell |
 | `seed-forge` | Offline seed recipe CLI |
 | `tests/determinism` | Golden state roots compared across platforms |
+
+## License
+
+Licensed under the **Mozilla Public License 2.0** ([LICENSE](LICENSE)). Modifications to The Seed kernel files stay open under `MPL-2.0`; worlds, experiences, and applications built on top remain free to choose any license.
