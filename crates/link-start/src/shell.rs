@@ -12,11 +12,13 @@ use crate::Options;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
+use bevy::scene::SceneInstanceReady;
 use bevy::time::Fixed as FixedClock;
 use bevy::window::{CursorGrabMode, PrimaryWindow};
 use seed_core::{EntityId, Fixed as Fx, MotorIntent, PanelState, Perception, Shape};
 use seed_fabric::Cheat;
 use std::collections::{BTreeMap, BTreeSet};
+use std::f32::consts::TAU;
 
 /// Cosmetic conversion. Floats exist only here, never on the way back into the kernel except
 /// as the player's own (clamped) motor effort.
@@ -111,9 +113,52 @@ struct Interp {
     cur: Vec3,
 }
 
-/// An avatar drawn with the `--skin` model: it turns to face the way it moves.
-#[derive(Component)]
-struct Skinned;
+/// An avatar drawn with the `--skin` model. It turns to face the way it moves and walks with
+/// its legs: a guess made from the body's velocity alone, drawn by this terminal only.
+#[derive(Component, Default)]
+struct Skinned {
+    /// Horizontal speed the kernel last reported, in m/s.
+    target_speed: f32,
+    /// `target_speed` eased, so the gait never snaps.
+    speed: f32,
+    /// Where in the stride the legs are; one turn is two steps.
+    phase: f32,
+    /// Seconds alive, for breathing. Starts at a per-avatar offset so idlers do not sync.
+    clock: f32,
+    rig: Option<Rig>,
+}
+
+/// The bones the walk moves. Rigs roll their bones every which way, so each bone keeps the
+/// model-space rotation of its parent at rest: a swing about the model's own axes is turned
+/// into the bone's frame with it.
+struct Rig {
+    /// The scene root under the avatar, bobbed up and down with the stride.
+    root: Entity,
+    root_y: f32,
+    bones: [Option<Bone>; JOINTS.len()],
+}
+
+struct Bone {
+    entity: Entity,
+    rest: Quat,
+    parent: Quat,
+}
+
+/// Humanoid bone names as Unity and VRM rigs spell them. A model missing one just holds
+/// that bone still.
+const JOINTS: [&str; 11] = [
+    "Hips",
+    "Spine",
+    "Chest",
+    "UpperLeg_L",
+    "UpperLeg_R",
+    "LowerLeg_L",
+    "LowerLeg_R",
+    "UpperArm_L",
+    "UpperArm_R",
+    "LowerArm_L",
+    "LowerArm_R",
+];
 
 #[derive(Component)]
 struct Hud;
@@ -167,7 +212,11 @@ pub(crate) fn add_world_view(app: &mut App, terminal: Terminal) {
         })
         .insert_resource(ClearColor(Color::srgb(0.03, 0.03, 0.05)))
         .add_systems(Startup, setup_world)
-        .add_systems(Update, (sync_scene, interpolate).chain().in_set(WorldView));
+        .add_observer(find_rig)
+        .add_systems(
+            Update,
+            (sync_scene, interpolate, walk).chain().in_set(WorldView),
+        );
 }
 
 pub fn run(conn: Connection, opts: Options) {
@@ -446,7 +495,7 @@ fn sync_scene(
     mut sync: ResMut<SceneSync>,
     palette: Res<Palette>,
     mut interps: Query<&mut Interp>,
-    mut skinned: Query<&mut Transform, With<Skinned>>,
+    mut skinned: Query<(&mut Transform, &mut Skinned)>,
 ) {
     if !term.fresh {
         return;
@@ -510,9 +559,12 @@ fn sync_scene(
                 // A skinned avatar turns toward where it is moving. The model faces +Z.
                 let e = sync.bodies[&b.id];
                 let vel = v(b.vel);
-                if let (Ok(mut t), true) = (skinned.get_mut(e), vel.xz().length() > 0.3) {
-                    let facing = Quat::from_rotation_y(vel.x.atan2(vel.z));
-                    t.rotation = t.rotation.slerp(facing, 0.25);
+                if let Ok((mut t, mut skin)) = skinned.get_mut(e) {
+                    skin.target_speed = vel.xz().length();
+                    if skin.target_speed > 0.3 {
+                        let facing = Quat::from_rotation_y(vel.x.atan2(vel.z));
+                        t.rotation = t.rotation.slerp(facing, 0.25);
+                    }
                 }
             }
             None if b.shape == Shape::Avatar && palette.skin.is_some() => {
@@ -522,7 +574,10 @@ fn sync_scene(
                     .spawn((
                         Transform::from_translation(pos),
                         Visibility::default(),
-                        Skinned,
+                        Skinned {
+                            clock: (b.id.0 % 97) as f32 * 0.37,
+                            ..default()
+                        },
                         Interp {
                             prev: pos,
                             cur: pos,
@@ -568,6 +623,99 @@ fn interpolate(clock: Res<Time<FixedClock>>, mut q: Query<(&Interp, &mut Transfo
     let a = clock.overstep_fraction();
     for (i, mut t) in &mut q {
         t.translation = i.prev.lerp(i.cur, a);
+    }
+}
+
+/// Once a skin's scene has spawned under an avatar, finds the bones the walk moves.
+fn find_rig(
+    ready: Trigger<SceneInstanceReady>,
+    parents: Query<&ChildOf>,
+    children: Query<&Children>,
+    names: Query<&Name>,
+    transforms: Query<&Transform>,
+    mut skins: Query<&mut Skinned>,
+) {
+    let root = ready.target();
+    let Ok(avatar) = parents.get(root).map(ChildOf::parent) else {
+        return;
+    };
+    let Ok(mut skin) = skins.get_mut(avatar) else {
+        return;
+    };
+    let rest = |e: Entity| transforms.get(e).map_or(Quat::IDENTITY, |t| t.rotation);
+    let mut bones = [const { None }; JOINTS.len()];
+    for e in children.iter_descendants(root) {
+        let Some(joint) = names
+            .get(e)
+            .ok()
+            .and_then(|name| JOINTS.iter().position(|&j| j == name.as_str()))
+        else {
+            continue;
+        };
+        let mut parent = Quat::IDENTITY;
+        let mut up = parents.get(e).map(ChildOf::parent).ok();
+        while let Some(p) = up.filter(|&p| p != root) {
+            parent = rest(p) * parent;
+            up = parents.get(p).map(ChildOf::parent).ok();
+        }
+        bones[joint] = Some(Bone {
+            entity: e,
+            rest: rest(e),
+            parent,
+        });
+    }
+    skin.rig = Some(Rig {
+        root,
+        root_y: transforms.get(root).map_or(0.0, |t| t.translation.y),
+        bones,
+    });
+}
+
+/// Swings legs and arms with the stride, leans into a sprint, and breathes when standing.
+/// Turns are about the model's axes: +X tips a hanging limb back and a rising one forward,
+/// +Y turns the left side (+X) back.
+fn walk(time: Res<Time>, mut skins: Query<&mut Skinned>, mut transforms: Query<&mut Transform>) {
+    let dt = time.delta_secs().min(0.1);
+    for mut skin in &mut skins {
+        let skin = &mut *skin;
+        skin.speed += (skin.target_speed - skin.speed) * (1.0 - (-8.0 * dt).exp());
+        skin.clock += dt;
+        // A stride (two steps) covers more ground the faster the legs go.
+        let speed = skin.speed;
+        skin.phase = (skin.phase + dt * TAU * speed / (1.1 + 0.2 * speed)) % TAU;
+        let Some(rig) = &skin.rig else { continue };
+
+        let walk = (speed / 3.0).min(1.0);
+        let run = ((speed - 3.0) / 3.0).clamp(0.0, 1.0);
+        let breath = (1.0 - walk) * (skin.clock * 1.6).sin();
+        let (s, c) = skin.phase.sin_cos();
+        let swing = walk * (0.45 + 0.25 * run);
+        // Each knee bends while its foot swings forward, the other leg's half of the cycle.
+        let knee = |forward: f32| walk * (0.15 + (0.9 + 0.5 * run) * forward.max(0.0));
+        let elbow = -(0.12 + 0.35 * walk + 0.45 * run);
+        let x = Quat::from_rotation_x;
+        let pose: [Quat; JOINTS.len()] = [
+            Quat::from_rotation_y(-0.1 * walk * s),
+            x(0.05 * walk + 0.12 * run),
+            Quat::from_rotation_y(0.12 * walk * s) * x(0.02 * breath),
+            x(-swing * s),
+            x(swing * s),
+            x(knee(c)),
+            x(knee(-c)),
+            x(0.8 * swing * s + 0.03 * breath),
+            x(-0.8 * swing * s + 0.03 * breath),
+            x(elbow),
+            x(elbow),
+        ];
+        for (bone, turn) in rig.bones.iter().zip(pose) {
+            let Some(b) = bone else { continue };
+            if let Ok(mut t) = transforms.get_mut(b.entity) {
+                t.rotation = b.parent.inverse() * turn * b.parent * b.rest;
+            }
+        }
+        if let Ok(mut t) = transforms.get_mut(rig.root) {
+            t.translation.y = rig.root_y - (0.03 + 0.03 * run) * walk * s.abs();
+        }
     }
 }
 

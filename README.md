@@ -125,8 +125,9 @@ capture, Esc to release). Try to Cheat: F1 over-limit force, F2 forged signature
 F4 ask the Fabric to sign a dishonest block. F5 saves the local motor log.
 
 `--skin model.glb` (desktop, VR, `--connect` and `--swarm`) draws other players' avatars as that
-character model instead of boxes: feet on the floor, facing where they move. It is cosmetic only;
-the physics body stays the same. Keep licensed models in the git-ignored `private/` folder.
+character model instead of boxes: feet on the floor, facing where they move, legs and arms swinging
+with their speed and breathing when they stand. The walk is this terminal's guess from each body's
+velocity, so it is cosmetic only; the physics body stays the same. Keep licensed models in the git-ignored `private/` folder.
 
 ```sh
 # Replay a recorded local session headlessly; prints the same state root the live session showed.
