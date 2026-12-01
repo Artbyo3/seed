@@ -43,7 +43,7 @@ const CHEATS: [Cheat; 4] = [
 pub fn run(conn: Connection, opts: Options) {
     let terminal = Terminal::new(conn, opts);
     let mut app = App::new();
-    app.add_plugins(add_xr_plugins(DefaultPlugins));
+    app.add_plugins(add_xr_plugins(DefaultPlugins.set(shell::asset_plugin())));
     shell::add_world_view(&mut app, terminal);
     app.init_resource::<Rig>()
         .add_systems(Startup, create_actions.run_if(session_available))

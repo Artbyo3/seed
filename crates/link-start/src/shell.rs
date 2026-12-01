@@ -94,6 +94,8 @@ struct Look {
 pub(crate) struct Palette {
     cube: Handle<Mesh>,
     mats: BTreeMap<(u16, u8), Handle<StandardMaterial>>,
+    /// A character model drawn over other players' avatar bodies (`--skin`). Cosmetic only.
+    skin: Option<Handle<Scene>>,
 }
 
 #[derive(Resource, Default)]
@@ -108,6 +110,10 @@ struct Interp {
     prev: Vec3,
     cur: Vec3,
 }
+
+/// An avatar drawn with the `--skin` model: it turns to face the way it moves.
+#[derive(Component)]
+struct Skinned;
 
 #[derive(Component)]
 struct Hud;
@@ -139,6 +145,15 @@ fn window(opts: &Options) -> Window {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WorldView;
 
+/// Asset loading for both terminals. Files outside the asset folder are refused unless loaded
+/// on purpose with `load_override`, which only the `--skin` file is.
+pub(crate) fn asset_plugin() -> AssetPlugin {
+    AssetPlugin {
+        unapproved_path_mode: bevy::asset::UnapprovedPathMode::Deny,
+        ..default()
+    }
+}
+
 /// Everything both terminals need: the 60 Hz clock, the terminal, lighting, the palette, and
 /// perception-to-mesh sync with interpolation.
 pub(crate) fn add_world_view(app: &mut App, terminal: Terminal) {
@@ -158,10 +173,14 @@ pub(crate) fn add_world_view(app: &mut App, terminal: Terminal) {
 pub fn run(conn: Connection, opts: Options) {
     let terminal = Terminal::new(conn, opts);
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
-        primary_window: Some(window(&terminal.opts)),
-        ..default()
-    }));
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: Some(window(&terminal.opts)),
+                ..default()
+            })
+            .set(asset_plugin()),
+    );
     add_world_view(&mut app, terminal);
     app.init_resource::<Look>()
         .add_systems(Startup, setup_desktop)
@@ -185,6 +204,8 @@ fn setup_world(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    assets: Res<AssetServer>,
+    term: Res<Terminal>,
 ) {
     let colors: [(f32, f32, f32); 5] = [
         (0.62, 0.62, 0.6),
@@ -212,9 +233,16 @@ fn setup_world(
             );
         }
     }
+    // Bevy resolves relative paths against its own asset folder, so pin the file down first.
+    let skin = term.opts.skin.as_ref().map(|path| {
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.clone());
+        let path = path.to_string_lossy().replace('\\', "/");
+        assets.load_override(GltfAssetLabel::Scene(0).from_asset(path))
+    });
     commands.insert_resource(Palette {
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         mats,
+        skin,
     });
     commands.spawn((
         DirectionalLight {
@@ -418,6 +446,7 @@ fn sync_scene(
     mut sync: ResMut<SceneSync>,
     palette: Res<Palette>,
     mut interps: Query<&mut Interp>,
+    mut skinned: Query<&mut Transform, With<Skinned>>,
 ) {
     if !term.fresh {
         return;
@@ -478,6 +507,33 @@ fn sync_scene(
             Some(mut i) => {
                 i.prev = i.cur;
                 i.cur = pos;
+                // A skinned avatar turns toward where it is moving. The model faces +Z.
+                let e = sync.bodies[&b.id];
+                let vel = v(b.vel);
+                if let (Ok(mut t), true) = (skinned.get_mut(e), vel.xz().length() > 0.3) {
+                    let facing = Quat::from_rotation_y(vel.x.atan2(vel.z));
+                    t.rotation = t.rotation.slerp(facing, 0.25);
+                }
+            }
+            None if b.shape == Shape::Avatar && palette.skin.is_some() => {
+                // The model stands on its feet at its origin; the body's position is its center.
+                let model = palette.skin.clone().unwrap();
+                let e = commands
+                    .spawn((
+                        Transform::from_translation(pos),
+                        Visibility::default(),
+                        Skinned,
+                        Interp {
+                            prev: pos,
+                            cur: pos,
+                        },
+                    ))
+                    .with_child((
+                        SceneRoot(model),
+                        Transform::from_xyz(0.0, -v(b.half).y, 0.0),
+                    ))
+                    .id();
+                sync.bodies.insert(b.id, e);
             }
             None => {
                 let e = commands

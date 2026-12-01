@@ -124,6 +124,10 @@ Terminal controls: WASD walk, Shift sprint, Space jump, LMB shove, RMB grip, mou
 capture, Esc to release). Try to Cheat: F1 over-limit force, F2 forged signature, F3 replayed frame,
 F4 ask the Fabric to sign a dishonest block. F5 saves the local motor log.
 
+`--skin model.glb` (desktop, VR, `--connect` and `--swarm`) draws other players' avatars as that
+character model instead of boxes: feet on the floor, facing where they move. It is cosmetic only;
+the physics body stays the same. Keep licensed models in the git-ignored `private/` folder.
+
 ```sh
 # Replay a recorded local session headlessly; prints the same state root the live session showed.
 cargo run --release -p link-start -- --replay session.motorlog

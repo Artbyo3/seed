@@ -10,3 +10,6 @@ Thumbs.db
 # Throwaway working files (logs, captures, experiments). Safe to delete once unused.
 /scratch/
 *.motorlog
+
+# Licensed third-party assets for local testing only. Never committed or shared.
+/private/

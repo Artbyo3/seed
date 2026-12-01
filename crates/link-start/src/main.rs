@@ -4,6 +4,8 @@
 //!   link-start --leaf [--solo] [--vr]           the Leaf demo (also: `cargo leaf`, `cargo leaf-vr`)
 //!   link-start --swarm [--vr | --headless] [--nodes 8] [--bots 30] [--seconds S] [--seed PATH]
 //!              [--listen ADDR] [--no-chaos]     a Fabric mesh full of bots (also: `cargo swarm`)
+//!
+//!   --skin model.glb draws other players' avatars as that character model (cosmetic only).
 //!   link-start [--seed seeds/twin_rooms_v0.json] [--record session.motorlog]
 //!              [--autopilot TICKS --screenshot out.png] [--tour]        (local kernel)
 //!   link-start --connect 127.0.0.1:4433 [--anchor room_b_spawn] [--autopilot TICKS [--hold]]
@@ -38,6 +40,8 @@ pub struct Options {
     /// Place the window on the left or right half of the screen.
     pub side: Option<String>,
     pub title: String,
+    /// A `.glb` character model drawn over other players' avatars. Purely cosmetic.
+    pub skin: Option<PathBuf>,
 }
 
 fn arg_value(args: &[String], flag: &str) -> Option<String> {
@@ -87,6 +91,7 @@ fn main() {
         tour: flag("--tour"),
         side: arg_value(&args, "--side"),
         title: arg_value(&args, "--title").unwrap_or("The Seed - link-start".into()),
+        skin: arg_value(&args, "--skin").map(Into::into),
     };
     let link = match arg_value(&args, "--connect") {
         Some(addr) => {
@@ -176,6 +181,7 @@ fn leaf(solo: bool, vr: bool) {
         tour: true,
         side: side.map(Into::into),
         title: title.into(),
+        skin: None,
     };
     if solo {
         run_terminal(
@@ -316,6 +322,7 @@ fn swarm(args: &[String], vr: bool, headless: bool) {
             tour: false,
             side: None,
             title: "The Seed - Swarm".into(),
+            skin: arg_value(args, "--skin").map(Into::into),
         };
         run_terminal(
             link::Connection::new(remote(at, Some("hall_middle".into()))),
